@@ -366,6 +366,10 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
     } on StateError {
       // the next day got submitted while this screen was open, this day is final now
       _message('This day cant be corrected anymore.');
+    } catch (_) {
+      // anything else, like the db not writing, the save is 1 transaction so nothing was half saved
+      // the waiting list is kept so the barista can just press save again
+      _message('Could not save. Nothing was changed. Try again.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

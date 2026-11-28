@@ -21,9 +21,11 @@ enum SummaryOutcome {
   noKey('no_key'),
   // the call failed: no internet, timeout, wrong key, groq error
   callFailed('call_failed'),
-  // the ai answered but a number didnt match the facts
+  // the ai answered but failed the app's checks: not the 5-part json shape, a number not in the facts,
+  // the word "tally", or markdown (any of these = the whole template stays)
   checkFailed('check_failed'),
-  // the daily email was already sent, so it isnt changed anymore
+  // the ai text passed every check, but the daily email was already sent so it isnt changed anymore
+  // counted on its own in the evaluation, not in the pass rate
   alreadySent('already_sent');
 
   const SummaryOutcome(this.dbValue);

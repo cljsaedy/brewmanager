@@ -5,6 +5,7 @@ import '../data/tally_store.dart';
 import '../logic/formatting.dart';
 import '../theme/app_theme.dart';
 import '../widgets/category_title.dart';
+import '../widgets/save_failed.dart';
 
 // the barista's tally: tap a menu item each time one is made
 // left = menu grid by category, right = today's list with - and + to fix mistakes
@@ -68,15 +69,28 @@ class _TallyTabState extends State<TallyTab> {
 
   Future<void> _add(MenuItem item) async {
     setState(() => _quantities[item.id!] = _qty(item) + 1);
-    await widget.store!.add(widget.dayId!, item.id!);
-    widget.onChanged();
+    await _save(() => widget.store!.add(widget.dayId!, item.id!));
   }
 
   Future<void> _remove(MenuItem item) async {
     if (_qty(item) == 0) return;
 
     setState(() => _quantities[item.id!] = _qty(item) - 1);
-    await widget.store!.remove(widget.dayId!, item.id!);
+    await _save(() => widget.store!.remove(widget.dayId!, item.id!));
+  }
+
+  // runs 1 autosave, the counter already changed on screen before it
+  // if the db didnt save it the barista is told and the counts are read again,
+  // so the screen goes back to what really is saved
+  Future<void> _save(Future<void> Function() save) async {
+    // taken before the await, the screen can be gone after it
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await save();
+    } catch (_) {
+      showSaveFailed(messenger);
+      await _load();
+    }
     widget.onChanged();
   }
 

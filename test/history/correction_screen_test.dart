@@ -233,6 +233,37 @@ void main() {
     expect(find.textContaining('Reason: typo · '), findsOneWidget);
   });
 
+  testWidgets('a save that fails says so and keeps the waiting change', (
+    tester,
+  ) async {
+    await tester.runAsync(addDays);
+    await openCorrect(tester);
+    await tester.tap(find.byKey(Key('fix_count_$friesId')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('end_field')), '6');
+    await tester.pump();
+    await typeReasonAndAdd(tester, 'typo');
+    // the db refuses the corrections log, like a full storage would
+    await tester.runAsync(
+      () => db.execute(
+        'CREATE TRIGGER no_save BEFORE INSERT ON corrections '
+        "BEGIN SELECT RAISE(ABORT, 'storage full'); END",
+      ),
+    );
+
+    await saveAll(tester);
+
+    expect(
+      find.text('Could not save. Nothing was changed. Try again.'),
+      findsOneWidget,
+    );
+    // still on the correct screen with the change waiting, nothing half saved
+    expect(find.text('Save corrections (1)'), findsOneWidget);
+    expect(enabled(tester, 'save_corrections'), isTrue);
+    expect(await rows(tester, 'corrections'), isEmpty);
+    expect(await correctionEmails(tester), isEmpty);
+  });
+
   testWidgets('a container fix with sealed + and a level', (tester) async {
     await tester.runAsync(addDays);
     await openCorrect(tester);

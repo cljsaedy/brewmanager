@@ -15,6 +15,7 @@ import 'package:brewmanager/logic/units.dart';
 import 'package:brewmanager/main.dart';
 import 'package:brewmanager/tally/tally_tab.dart';
 import 'package:brewmanager/theme/app_theme.dart';
+import 'package:brewmanager/widgets/save_failed.dart';
 
 import '../helpers/tablet_screen.dart';
 import '../helpers/test_database.dart';
@@ -127,6 +128,25 @@ void main() {
     expect(find.byKey(Key('tally_count_$id')), findsOneWidget);
     final lines = await savedLines(tester);
     expect(lines.single['qty'], 2);
+  });
+
+  testWidgets('a tap that cant be saved says so and goes back', (tester) async {
+    final id = await addItem(tester, 'Latte');
+    await showTab(tester);
+    // the db refuses new tally lines, like a full storage would
+    await tester.runAsync(
+      () => db.execute(
+        'CREATE TRIGGER no_save BEFORE INSERT ON tally_lines '
+        "BEGIN SELECT RAISE(ABORT, 'storage full'); END",
+      ),
+    );
+
+    await tapKey(tester, 'tally_tile_$id');
+    await waitForDb(tester);
+
+    expect(find.text(saveFailedText), findsOneWidget);
+    expect(find.text('Latte × 1'), findsNothing);
+    expect(await savedLines(tester), isEmpty);
   });
 
   testWidgets('fast taps all count', (tester) async {

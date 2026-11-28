@@ -12,6 +12,7 @@ import '../owner/create_pin_screen.dart';
 import '../owner/enter_pin_screen.dart';
 import '../submit/submit_screen.dart';
 import '../tally/tally_tab.dart';
+import '../widgets/save_failed.dart';
 import 'day_note_dialog.dart';
 import 'side_rail.dart';
 import 'top_bar.dart';
@@ -165,9 +166,17 @@ class _AppLayoutState extends State<AppLayout> with RouteAware {
       context: context,
       builder: (_) => DayNoteDialog(note: draft.day.dayNote),
     );
-    if (text == null) return;
+    // mounted = this screen is still open after the box closed
+    if (text == null || !mounted) return;
 
-    await store.saveDayNote(draft.day.id, text);
+    // taken before the await, in case the screen changes while saving
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await store.saveDayNote(draft.day.id, text);
+    } catch (_) {
+      // the old note stays, the barista can open day note and save again
+      showSaveFailed(messenger);
+    }
     await _loadDraft();
   }
 

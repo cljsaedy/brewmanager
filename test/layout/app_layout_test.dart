@@ -13,6 +13,7 @@ import 'package:brewmanager/logic/units.dart';
 import 'package:brewmanager/main.dart';
 import 'package:brewmanager/tally/tally_tab.dart';
 import 'package:brewmanager/layout/top_bar.dart';
+import 'package:brewmanager/widgets/save_failed.dart';
 
 import '../helpers/loading_layout.dart';
 import '../helpers/tablet_screen.dart';
@@ -59,6 +60,30 @@ void main() {
       );
       await waitForDb(tester);
     }
+
+    testWidgets('a day note that cant be saved says so', (tester) async {
+      await openApp(tester);
+      // the db refuses changes to the day, like a full storage would
+      await tester.runAsync(
+        () => db.execute(
+          'CREATE TRIGGER no_save BEFORE UPDATE ON business_days '
+          "BEGIN SELECT RAISE(ABORT, 'storage full'); END",
+        ),
+      );
+
+      await tester.tap(find.text('Day Note'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('day_note_box')),
+        'power outage',
+      );
+      await tester.tap(find.text('Save'));
+      await waitForDb(tester);
+
+      expect(find.text(saveFailedText), findsOneWidget);
+      final days = await tester.runAsync(() => db.query('business_days'));
+      expect(days!.single['day_note'], isNull);
+    });
 
     testWidgets('the top bar shows the business date of the draft', (
       tester,

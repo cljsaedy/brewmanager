@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +6,7 @@ import 'data/database_helper.dart';
 import 'layout/app_layout.dart';
 import 'setup/setup_wizard.dart';
 import 'theme/app_theme.dart';
+import 'widgets/app_error_box.dart';
 
 Future<void> main() async {
   // to setup connection from flutter to android before runApp(), needed for the orientation lock below
@@ -19,6 +21,12 @@ Future<void> main() async {
 
   // hide the status bar and nav bar, swipe from the edge shows them for a bit then they hide again
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
+  // a part of a screen that breaks shows a plain message instead of a grey box
+  // only in the real (release) build, a debug run keeps flutter's red error screen so bugs are easy to see
+  if (kReleaseMode) {
+    ErrorWidget.builder = (_) => const AppErrorBox();
+  }
 
   // open the database before showing anything, makes the tables on the very first launch
   await DatabaseHelper.database;

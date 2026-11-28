@@ -11,6 +11,7 @@ import 'package:brewmanager/layout/app_layout.dart';
 import 'package:brewmanager/logic/count_math.dart';
 import 'package:brewmanager/logic/units.dart';
 import 'package:brewmanager/main.dart';
+import 'package:brewmanager/widgets/save_failed.dart';
 import 'package:brewmanager/widgets/status_chip.dart';
 
 import '../helpers/tablet_screen.dart';
@@ -86,6 +87,56 @@ void main() {
   String sealedShown(WidgetTester tester) {
     return tester.widget<Text>(find.byKey(const Key('sealed_value'))).data!;
   }
+
+  // makes the db refuse every change to count lines, like a full storage would
+  Future<void> breakCountSaves(WidgetTester tester) async {
+    await tester.runAsync(
+      () => db.execute(
+        'CREATE TRIGGER no_save BEFORE UPDATE ON count_lines '
+        "BEGIN SELECT RAISE(ABORT, 'storage full'); END",
+      ),
+    );
+  }
+
+  testWidgets('a save that fails says so and closes the panel', (tester) async {
+    await openPanel(tester, syrup);
+    await breakCountSaves(tester);
+
+    await tapVisible(tester, find.byKey(const Key('sealed_plus')));
+
+    expect(find.text(saveFailedText), findsOneWidget);
+    expect(find.byType(CountPanel), findsNothing);
+    // nothing got saved, the line is still at 0
+    expect((await savedLine(tester))['end_qty'], 0);
+  });
+
+  testWidgets('after a failed save the panel opens with what is saved', (
+    tester,
+  ) async {
+    await openPanel(tester, syrup);
+    await breakCountSaves(tester);
+    await tapVisible(tester, find.byKey(const Key('sealed_plus')));
+
+    await tester.tap(find.text(syrup.name));
+    await tester.pumpAndSettle();
+
+    expect(sealedShown(tester), '0');
+  });
+
+  testWidgets('a failed number save keeps the number that was saved', (
+    tester,
+  ) async {
+    await openPanel(tester, friesPack);
+    await tester.enterText(find.byKey(const Key('number_field')), '9');
+    await waitForDb(tester);
+    await breakCountSaves(tester);
+
+    await tester.enterText(find.byKey(const Key('number_field')), '4');
+    await waitForDb(tester);
+
+    expect(find.text(saveFailedText), findsOneWidget);
+    expect((await savedLine(tester))['end_qty'], 9);
+  });
 
   testWidgets('no panel until a row is tapped, close hides it', (tester) async {
     await openPanel(tester, syrup);

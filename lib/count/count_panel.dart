@@ -8,6 +8,7 @@ import '../logic/count_math.dart';
 import '../logic/formatting.dart';
 import '../logic/units.dart';
 import '../theme/app_theme.dart';
+import '../widgets/save_failed.dart';
 import 'count_badges.dart';
 
 // the opened level buttons in the order they show on screen, the correction form uses them too
@@ -113,15 +114,34 @@ class _CountPanelState extends State<CountPanel> {
     super.dispose();
   }
 
-  // saves sealed, level and exact together, then lets the table reload
-  Future<void> _saveCount() async {
-    await widget.store.saveContainerCount(
-      widget.row,
-      sealed: _sealed,
-      level: _level,
-      exactQty: _exactQty,
+  // runs 1 autosave, then lets the table reload
+  // gives back false when the db didnt save it: then the barista is told and the panel closes,
+  // so the next time it opens it reads what really is saved, the panel never shows a number that isnt
+  Future<bool> _save(Future<void> Function() save) async {
+    // taken before the await, the panel can be gone after it
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await save();
+      return true;
+    } catch (_) {
+      showSaveFailed(messenger);
+      widget.onClose();
+      return false;
+    } finally {
+      widget.onChanged();
+    }
+  }
+
+  // saves sealed, level and exact together
+  Future<void> _saveCount() {
+    return _save(
+      () => widget.store.saveContainerCount(
+        widget.row,
+        sealed: _sealed,
+        level: _level,
+        exactQty: _exactQty,
+      ),
     );
-    widget.onChanged();
   }
 
   void _setSealed(int sealed) {
@@ -158,13 +178,11 @@ class _CountPanelState extends State<CountPanel> {
     final value = readNumber(text);
     if (value == null) return;
 
-    await widget.store.saveNumberCount(widget.row.line.id, value);
-    widget.onChanged();
+    await _save(() => widget.store.saveNumberCount(widget.row.line.id, value));
   }
 
   Future<void> _onNoteTyped(String text) async {
-    await widget.store.saveNote(widget.row.line.id, text);
-    widget.onChanged();
+    await _save(() => widget.store.saveNote(widget.row.line.id, text));
   }
 
   // an empty box is not saved, same as the number box
@@ -173,11 +191,12 @@ class _CountPanelState extends State<CountPanel> {
     if (value == null) return;
 
     // typed in the owner's unit, saved in the base unit, like 0.5 kg -> 500 g
-    await widget.store.saveLowValue(
-      widget.row.item.id!,
-      widget.row.item.lowFromShown(value),
+    await _save(
+      () => widget.store.saveLowValue(
+        widget.row.item.id!,
+        widget.row.item.lowFromShown(value),
+      ),
     );
-    widget.onChanged();
   }
 
   // adds the typed restock, the box takes containers but the db keeps base units (rule 1)
@@ -196,8 +215,11 @@ class _CountPanelState extends State<CountPanel> {
       if (_isContainer) _sealed += amount;
     });
 
-    final saved = await widget.store.addRestock(widget.row, qty);
-    _afterRestock(saved);
+    late CountLine saved;
+    final ok = await _save(() async {
+      saved = await widget.store.addRestock(widget.row, qty);
+    });
+    if (ok) _afterRestock(saved);
   }
 
   // takes the restock back out, same idea as adding one
@@ -214,8 +236,11 @@ class _CountPanelState extends State<CountPanel> {
       }
     });
 
-    final saved = await widget.store.removeRestock(widget.row, restock);
-    _afterRestock(saved);
+    late CountLine saved;
+    final ok = await _save(() async {
+      saved = await widget.store.removeRestock(widget.row, restock);
+    });
+    if (ok) _afterRestock(saved);
   }
 
   // the number box shows End so it has to follow the restock
@@ -224,7 +249,6 @@ class _CountPanelState extends State<CountPanel> {
     if (mounted && !_isContainer) {
       _numberBox.text = plainNumber(saved.endQty);
     }
-    widget.onChanged();
   }
 
   // one tap on container finished (rule 3), the store does the same math and saves it
@@ -245,8 +269,7 @@ class _CountPanelState extends State<CountPanel> {
       sealedBefore,
     );
 
-    await widget.store.finishContainer(widget.row);
-    widget.onChanged();
+    await _save(() => widget.store.finishContainer(widget.row));
   }
 
   // undoes the last finished container, the store works out what that tap changed
@@ -256,11 +279,14 @@ class _CountPanelState extends State<CountPanel> {
     final sealedBefore = _sealed;
     _undoing = true;
     setState(() => _finished--);
-    final saved = await widget.store.undoFinish(widget.row);
+    late CountLine saved;
+    final ok = await _save(() async {
+      saved = await widget.store.undoFinish(widget.row);
+    });
     _undoing = false;
 
-    // mounted = the panel could have been closed while saving
-    if (mounted) {
+    // mounted = the panel could have been closed while saving (or by a failed save)
+    if (ok && mounted) {
       setState(() {
         _sealed = saved.sealed!;
         _level = saved.level ?? levelNone;
@@ -270,7 +296,6 @@ class _CountPanelState extends State<CountPanel> {
       _exactBox.text = exact == null ? '' : plainNumber(exact);
       _showChange('Undone', sealedBefore);
     }
-    widget.onChanged();
   }
 
   // what opened is now in words, like "50%" or "350 ml"
