@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accuracy Test Scenario</title>
+<!--
+  chapter 4 accuracy test sheet (evaluation part 1), open in a browser and print
+  the same 3 days are in test/evaluation/accuracy_test.dart, change both together
+-->
+<style>
+  :root {
+    --espresso: #5B3A29;
+    --caramel: #C8873A;
+    --cream: #F6F1EB;
+    --line: #D9CCBF;
+    --text: #2B211C;
+    --muted: #7A6A60;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--text);
+    font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { color: var(--espresso); font-size: 24px; margin: 0 0 4px; }
+  h2 {
+    color: #fff; background: var(--espresso);
+    font-size: 15px; margin: 28px 0 10px; padding: 6px 10px; border-radius: 4px;
+  }
+  h3 { color: var(--espresso); font-size: 14px; margin: 18px 0 6px; }
+  p, li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .box {
+    background: var(--cream); border-left: 4px solid var(--caramel);
+    padding: 8px 12px; margin: 10px 0; border-radius: 4px;
+  }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
+  th, td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--cream); font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  td.blank { min-width: 70px; }
+  ol.steps li { margin: 3px 0; }
+  code { background: var(--cream); padding: 0 3px; border-radius: 3px; }
+  @media print {
+    main { padding: 0; max-width: none; }
+    h2 { break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    th, .box { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .day { break-before: page; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Accuracy Test Scenario</h1>
+<p class="muted">BrewManager · Chapter 4, evaluation part 1 · 3 scripted days with hand-worked answers</p>
+
+<div class="box">
+  <p><strong>What this tests:</strong> the app's actual usage, expected usage, gap, container checks,
+  restock marks and "no recipe yet" list, compared with the same numbers worked out by hand.</p>
+  <p><strong>How:</strong> enter the 3 days below on the tablet exactly as written, then copy what the
+  app shows into the <em>App shows</em> column and mark each row ✓ (same) or ✗ (different).</p>
+  <p><strong>Already checked in code:</strong> the same 3 days run as an automated test
+  (<code>test/evaluation/accuracy_test.dart</code>) and every number below passes.</p>
+</div>
+
+<h2>Before you start</h2>
+<ol class="steps">
+  <li>Use a fresh install (or clear the app's data first: Settings → Apps → BrewManager → Storage → Clear data).</li>
+  <li>Setup wizard: create any PIN. Skip the emails and keys, or use <strong>your own</strong> email, never the cafe owner's.</li>
+  <li>First count date: pick <strong>2 days before today</strong>. Day 1 = that date, Day 3 = today.</li>
+  <li>When the test is done: <strong>clear the app's data again</strong> before the real cafe setup. Do not restore a backup made during the test.</li>
+</ol>
+
+<h3>Stock items (owner section → Stock Items)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Name</th><th>Category</th><th>Count type</th><th>Base unit</th><th>Container / piece name</th><th class="num">Container size</th><th>Low-stock level</th></tr>
+  <tr><td>Espresso beans</td><td>Coffee</td><td>container</td><td>g</td><td>bag</td><td class="num">1000 g</td><td>1 bag</td></tr>
+  <tr><td>Fresh milk</td><td>Dairy</td><td>container</td><td>ml</td><td>carton</td><td class="num">1000 ml</td><td>2 cartons</td></tr>
+  <tr><td>Chicken wings</td><td>Food</td><td>number</td><td>pcs</td><td>(empty)</td><td class="num">—</td><td>12 pcs</td></tr>
+  <tr><td>Fries pack</td><td>Food</td><td>number</td><td>pcs</td><td>pack</td><td class="num">—</td><td>18 packs</td></tr>
+</table>
+</div>
+
+<h3>Menu items and recipes (owner section → Menu &amp; Recipes)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Menu item</th><th>Category</th><th>Recipe</th></tr>
+  <tr><td>Latte</td><td>Coffee</td><td>Espresso beans 18 g · Fresh milk 200 ml</td></tr>
+  <tr><td>Americano</td><td>Coffee</td><td>Espresso beans 18 g</td></tr>
+  <tr><td>Chicken Wings (6 pcs)</td><td>Food</td><td>Chicken wings 6 pcs</td></tr>
+  <tr><td>French Fries</td><td>Food</td><td>Fries pack 1 pcs</td></tr>
+  <tr><td>Waffle</td><td>Food</td><td><strong>No recipe</strong> (leave "Not compared" unticked)</td></tr>
+</table>
+</div>
+
+<h3>Where to read the app's numbers</h3>
+<p>Owner section → <strong>Reports</strong> → that day's daily report (it is saved even without internet):</p>
+<ul>
+  <li><strong>Used vs. expected (from orders):</strong> number items: expected, used, gap.</li>
+  <li><strong>Container checks:</strong> containers finished, what they held, what the orders explain, since which date.</li>
+  <li><strong>Restock recommended</strong> and <strong>No recipe yet</strong> lists.</li>
+  <li><strong>Count table:</strong> Start / In / Out / End of every item.</li>
+</ul>
+<p class="muted">Container items never get a daily gap (Rule 7), so their daily actual and expected are not in the email.
+They are saved in the <code>day_results</code> table, which can be checked in DB Browser for SQLite on a backup copy.</p>
+
+<!-- ============ DAY 1 ============ -->
+<section class="day">
+<h2>Day 1 — opening count</h2>
+<p>Every item's first count only sets the starting stock. Nothing is compared on this day.</p>
+
+<h3>Enter on the tablet</h3>
+<ol class="steps">
+  <li><strong>Tally:</strong> Latte × 6, Americano × 4, Chicken Wings (6 pcs) × 2, French Fries × 5.</li>
+  <li><strong>Espresso beans:</strong> Sealed 2, Type exact amount <strong>600</strong>.</li>
+  <li><strong>Fresh milk:</strong> Sealed 3, Type exact amount <strong>400</strong>.</li>
+  <li><strong>Chicken wings:</strong> 48.</li>
+  <li><strong>Fries pack:</strong> 20.</li>
+  <li>Submit on the Day 1 date.</li>
+</ol>
+
+<h3>Hand-worked answer</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Worked out</th><th class="num">End</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr><td>Espresso beans</td><td>2 × 1000 + 600</td><td class="num">2,600 g</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fresh milk</td><td>3 × 1000 + 400</td><td class="num">3,400 ml</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Chicken wings</td><td>typed</td><td class="num">48 pcs</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fries pack</td><td>typed</td><td class="num">20 packs</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td colspan="2">Used vs. expected, gaps, container checks</td><td class="num">none (opening count)</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td colspan="2">Restock recommended</td><td class="num">none</td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+</section>
+
+<!-- ============ DAY 2 ============ -->
+<section class="day">
+<h2>Day 2</h2>
+
+<h3>Enter on the tablet</h3>
+<ol class="steps">
+  <li><strong>Tally:</strong> Latte × 11, Americano × 8, Chicken Wings (6 pcs) × 3, French Fries × 6, Waffle × 2.</li>
+  <li><strong>Espresso beans:</strong> leave Sealed at 2, tap Opened <strong>50%</strong>.</li>
+  <li><strong>Fresh milk:</strong> tap <strong>Carton finished</strong> 3 times, then tap Opened <strong>75%</strong> (Sealed is 0 by then).</li>
+  <li><strong>Chicken wings:</strong> type 27. Note: <em>3 pcs dropped on the floor</em>.</li>
+  <li><strong>Fries pack:</strong> IN 10, then type 24.</li>
+  <li>Submit on the Day 2 date.</li>
+</ol>
+
+<h3>Expected usage (orders × recipe)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Worked out</th><th class="num">Expected</th></tr>
+  <tr><td>Espresso beans</td><td>(11 Latte + 8 Americano) × 18 g</td><td class="num">342 g</td></tr>
+  <tr><td>Fresh milk</td><td>11 Latte × 200 ml</td><td class="num">2,200 ml</td></tr>
+  <tr><td>Chicken wings</td><td>3 × 6 pcs</td><td class="num">18 pcs</td></tr>
+  <tr><td>Fries pack</td><td>6 × 1 pack</td><td class="num">6 packs</td></tr>
+</table>
+</div>
+
+<h3>Actual usage and gap (Start + In − End)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th class="num">Start</th><th class="num">In</th><th class="num">Out</th><th class="num">End</th><th>Actual</th><th class="num">Gap</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr><td>Espresso beans</td><td class="num">2,600</td><td class="num">0</td><td class="num">0</td><td class="num">about 2,500</td><td>2600 + 0 − 2500 = 100 g</td><td class="num">none (container)</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fresh milk</td><td class="num">3,400</td><td class="num">0</td><td class="num">3</td><td class="num">about 750</td><td>3400 + 0 − 750 = 2,650 ml</td><td class="num">none (container)</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Chicken wings</td><td class="num">48</td><td class="num">0</td><td class="num">21</td><td class="num">27</td><td>48 + 0 − 27 = 21 pcs</td><td class="num">21 − 18 = +3</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fries pack</td><td class="num">20</td><td class="num">10</td><td class="num">6</td><td class="num">24</td><td>20 + 10 − 24 = 6 packs</td><td class="num">6 − 6 = 0</td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+<p class="muted">Ends: beans 2 × 1000 + 50% × 1000 = 2,500 g; milk 0 sealed + 75% × 1000 = 750 ml. "About" = counted with a level button.</p>
+
+<h3>Container checks</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Held (worked out)</th><th>Orders explain (worked out)</th><th>Since</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr>
+    <td>Fresh milk, 3 cartons</td>
+    <td>First check after the opening count: 400 (opened on Day 1) + 1000 × (3 − 1) = <strong>2,400 ml</strong></td>
+    <td>Day 2 only (the opening day adds nothing) = <strong>2,200 ml</strong></td>
+    <td>Day 1</td><td class="blank"></td><td class="blank"></td>
+  </tr>
+</table>
+</div>
+
+<h3>Lists</h3>
+<div class="scroll">
+<table>
+  <tr><th>List</th><th>Worked out</th><th>Answer</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr><td>Restock recommended</td><td>milk 750 ≤ 2 × 1000; beans 2500 &gt; 1000; wings 27 &gt; 12; fries 24 &gt; 18</td><td>Fresh milk</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>No recipe yet</td><td>Waffle was ordered and has no recipe</td><td>Waffle</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Wings gap note</td><td>shown word for word</td><td>3 pcs dropped on the floor</td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+</section>
+
+<!-- ============ DAY 3 ============ -->
+<section class="day">
+<h2>Day 3</h2>
+
+<h3>Enter on the tablet</h3>
+<ol class="steps">
+  <li><strong>Tally:</strong> Latte × 9, Americano × 12, Chicken Wings (6 pcs) × 2, French Fries × 8, Waffle × 1.</li>
+  <li><strong>Day Note:</strong> <em>Milk delivery came at 9am</em>.</li>
+  <li><strong>Espresso beans:</strong> tap <strong>Bag finished</strong> once (Sealed goes 2 → 1), then Type exact amount <strong>650</strong>.</li>
+  <li><strong>Fresh milk:</strong> IN <strong>4 cartons</strong> first (Sealed goes 0 → 4), then tap <strong>Carton finished</strong> 2 times, then tap Opened <strong>50%</strong> (Sealed is 2).</li>
+  <li><strong>Chicken wings:</strong> IN 24, then type 37.</li>
+  <li><strong>Fries pack:</strong> type 17.</li>
+  <li>Submit on the Day 3 date (today).</li>
+</ol>
+
+<h3>Expected usage (orders × recipe)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Worked out</th><th class="num">Expected</th></tr>
+  <tr><td>Espresso beans</td><td>(9 Latte + 12 Americano) × 18 g</td><td class="num">378 g</td></tr>
+  <tr><td>Fresh milk</td><td>9 Latte × 200 ml</td><td class="num">1,800 ml</td></tr>
+  <tr><td>Chicken wings</td><td>2 × 6 pcs</td><td class="num">12 pcs</td></tr>
+  <tr><td>Fries pack</td><td>8 × 1 pack</td><td class="num">8 packs</td></tr>
+</table>
+</div>
+
+<h3>Actual usage and gap (Start + In − End)</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th class="num">Start</th><th class="num">In</th><th class="num">Out</th><th class="num">End</th><th>Actual</th><th class="num">Gap</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr><td>Espresso beans</td><td class="num">about 2,500</td><td class="num">0</td><td class="num">1</td><td class="num">1,650</td><td>2500 + 0 − 1650 = 850 g</td><td class="num">none (container)</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fresh milk</td><td class="num">about 750</td><td class="num">4,000</td><td class="num">2</td><td class="num">about 2,500</td><td>750 + 4000 − 2500 = 2,250 ml</td><td class="num">none (container)</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Chicken wings</td><td class="num">27</td><td class="num">24</td><td class="num">14</td><td class="num">37</td><td>27 + 24 − 37 = 14 pcs</td><td class="num">14 − 12 = +2</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Fries pack</td><td class="num">24</td><td class="num">0</td><td class="num">7</td><td class="num">17</td><td>24 + 0 − 17 = 7 packs</td><td class="num">7 − 8 = −1</td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+<p class="muted">Ends: beans 1 × 1000 + 650 = 1,650 g (exact); milk 2 × 1000 + 50% × 1000 = 2,500 ml. Start = Day 2's End.</p>
+
+<h3>Container checks</h3>
+<div class="scroll">
+<table>
+  <tr><th>Item</th><th>Held (worked out)</th><th>Orders explain (worked out)</th><th>Since</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr>
+    <td>Espresso beans, 1 bag</td>
+    <td>First check after the opening count (no bag finished on Day 2): 600 (opened on Day 1) + 1000 × (1 − 1) = <strong>600 g</strong></td>
+    <td>Day 2 + Day 3 = 342 + 378 = <strong>720 g</strong></td>
+    <td>Day 1</td><td class="blank"></td><td class="blank"></td>
+  </tr>
+  <tr>
+    <td>Fresh milk, 2 cartons</td>
+    <td>Normal check (a carton was finished on Day 2): 1000 × 2 = <strong>2,000 ml</strong></td>
+    <td>Day 3 only = <strong>1,800 ml</strong></td>
+    <td>Day 2</td><td class="blank"></td><td class="blank"></td>
+  </tr>
+</table>
+</div>
+
+<h3>Lists</h3>
+<div class="scroll">
+<table>
+  <tr><th>List</th><th>Worked out</th><th>Answer</th><th>App shows</th><th>✓ / ✗</th></tr>
+  <tr><td>Restock recommended</td><td>fries 17 ≤ 18; milk 2500 &gt; 2000; beans 1650 &gt; 1000; wings 37 &gt; 12</td><td>Fries pack</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>No recipe yet</td><td>Waffle was ordered and has no recipe</td><td>Waffle</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Wings gap note</td><td>no note on wings today</td><td>"No note explains it."</td><td class="blank"></td><td class="blank"></td></tr>
+  <tr><td>Day note</td><td>shown word for word</td><td>Milk delivery came at 9am</td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+</section>
+
+<h2>Result</h2>
+<div class="scroll">
+<table>
+  <tr><th>Rows checked</th><th>Rows that match (✓)</th><th>Accuracy = matches ÷ rows checked × 100</th></tr>
+  <tr><td class="blank" style="height:28px"></td><td class="blank"></td><td class="blank"></td></tr>
+</table>
+</div>
+<p class="muted">Tested by: ______________________ &nbsp;&nbsp; Date: ______________ &nbsp;&nbsp; Device: Xiaomi Pad 7 Pro, Android 16</p>
+
+</main>
+</body>
+</html>
