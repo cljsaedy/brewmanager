@@ -67,6 +67,10 @@ class OutboxSender {
     return run;
   }
 
+  // done once the send run that is going now (if any) is over
+  // the owner section waits for this before closing its http client, closing it mid send cuts the email off
+  Future<void> whenIdle() => _lastRuns[_db] ?? Future<void>.value();
+
   // resend from the owner's reports tab: puts 1 email back in the queue (even a sent one), then sends
   // everything waiting, oldest first like always, so the run lock still stops a double send
   // a recovery email is never resent, its body was blanked after sending (rule 11)

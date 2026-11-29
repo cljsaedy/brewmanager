@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
@@ -32,7 +34,12 @@ class OwnerSectionScreen extends StatefulWidget {
     this.httpClient,
     this.emailViewer,
     this.backupFiles = const DeviceBackupFiles(),
+    this.sendEmailsOnOpen = false,
   });
+
+  // true = send the waiting emails as soon as this opens, used after forgot pin
+  // so the new recovery code email goes out right away (rule 11)
+  final bool sendEmailsOnOpen;
 
   // the app's db (or the test db in tests), the owner tabs read and save through it
   final Database db;
@@ -87,12 +94,21 @@ class _OwnerSectionScreenState extends State<OwnerSectionScreen> {
     super.initState();
     // onHide = app is no longer on screen (home button, switched apps), lock right away
     _lifecycle = AppLifecycleListener(onHide: _lock);
+    // after forgot pin the new recovery code email is waiting, send it now (rule 11)
+    // unawaited = it runs on its own and never throws, the outbox keeps it if there is no internet
+    if (widget.sendEmailsOnOpen) unawaited(_sender.sendAll());
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
-    if (widget.httpClient == null) _http.close();
+    // close the http client only after a send that is still going is done
+    // closing it right away cut off the email (like a recovery code email when the owner
+    // left to check the inbox), it looked like no internet and waited for the next submit
+    if (widget.httpClient == null) {
+      final client = _http;
+      unawaited(_sender.whenIdle().whenComplete(client.close));
+    }
     super.dispose();
   }
 

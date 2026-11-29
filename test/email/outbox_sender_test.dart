@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -230,5 +231,33 @@ void main() {
 
     expect(sent, hasLength(1));
     expect((await rowOf(id))['status'], 'sent');
+  });
+
+  test('whenIdle waits for the send that is still going', () async {
+    await setUpSettings();
+    final id = await queue('recovery', body: '<h2>7KQ2-M9XA</h2>');
+    // a fake mailjet that only answers when the test says so
+    final answer = Completer<void>();
+    final slow = MockClient((request) async {
+      await answer.future;
+      return http.Response('{"Messages":[{"Status":"success"}]}', 200);
+    });
+    final outbox = sender(slow);
+
+    unawaited(outbox.sendAll());
+    var idle = false;
+    unawaited(outbox.whenIdle().then((_) => idle = true));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // still sending, so the owner section must not close the client yet
+    expect(idle, isFalse);
+
+    answer.complete();
+    await outbox.whenIdle();
+    expect(idle, isTrue);
+    expect((await rowOf(id))['status'], 'sent');
+  });
+
+  test('whenIdle is done right away when nothing is sending', () async {
+    await sender(mailjetOk()).whenIdle();
   });
 }

@@ -44,7 +44,11 @@ class RecoveryCodeScreen extends StatelessWidget {
                 return;
               }
               Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => OwnerSectionScreen(db: db)),
+                // sendEmailsOnOpen = the new code's email goes out now, not at the next submit
+                MaterialPageRoute(
+                  builder: (_) =>
+                      OwnerSectionScreen(db: db, sendEmailsOnOpen: true),
+                ),
               );
             },
             child: const Text('I saved it'),
