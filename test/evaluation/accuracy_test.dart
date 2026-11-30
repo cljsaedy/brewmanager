@@ -17,7 +17,7 @@ import 'package:brewmanager/report/daily_report.dart';
 import '../helpers/test_database.dart';
 
 // chapter 4 accuracy test (evaluation part 1)
-// the same 3 days as evaluation/accuracy_scenario.html, typed in through the app's real stores
+// the same 3 days as evaluation/accuracy_scenario.docx, typed in through the app's real stores
 // (the same code the screens call), then every number is checked against the hand worked answer
 // if the sheet changes, this test has to change with it, they must always match
 //

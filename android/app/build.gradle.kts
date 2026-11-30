@@ -25,7 +25,11 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        // 35 (android 15) instead of flutter's 36 so the landscape lock works on tablets
+        // android 16 ignores the app's orientation lock on tablets for apps that target 36 or higher,
+        // so it rotated to portrait on newer tablets. the app is installed straight from the apk, not
+        // the play store, so it doesnt need the play store's newest target
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

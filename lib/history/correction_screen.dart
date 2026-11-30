@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -358,6 +360,10 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
           _correctionOf(entry.key, entry.value),
       ];
       final saved = await _fixes.saveAll(widget.dayId, changes);
+      // the correction email is queued now, send it right away instead of waiting for
+      // the next app start or submit (rule 10). unawaited = it runs on its own and never throws,
+      // the outbox keeps it if there is no internet
+      if (saved > 0) unawaited(widget.store.outbox.sendAll());
       if (!mounted) return;
       // empty now so the back check lets the screen close
       _waiting.clear();

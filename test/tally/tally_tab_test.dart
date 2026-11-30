@@ -261,7 +261,8 @@ void main() {
       );
       final menuId = await addItem(tester, 'Latte');
       await tester.runAsync(
-        () => RecipeStore(db).addLine(menuId, stockId!, 30),
+        // 37 since no date has a 37, a day like "Nov 30" in the top bar cant look like the amount
+        () => RecipeStore(db).addLine(menuId, stockId!, 37),
       );
 
       useTabletScreen(tester);
@@ -329,8 +330,8 @@ void main() {
       await tapKey(tester, 'tally_tile_$menuId');
       await openTab(tester, 'Count');
 
-      // 30 is the recipe amount
-      expect(find.textContaining('30'), findsNothing);
+      // 37 is the recipe amount
+      expect(find.textContaining('37'), findsNothing);
     });
   });
 

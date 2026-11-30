@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:brewmanager/data/count_store.dart';
+import 'package:brewmanager/data/email_settings_store.dart';
+import 'package:brewmanager/security/key_store.dart';
 import 'package:brewmanager/data/menu_item.dart';
 import 'package:brewmanager/data/menu_item_store.dart';
 import 'package:brewmanager/data/recipe_store.dart';
@@ -231,6 +235,47 @@ void main() {
     );
     expect(find.text('Fries pack End 5 → 6 pcs'), findsOneWidget);
     expect(find.textContaining('Reason: typo · '), findsOneWidget);
+  });
+
+  testWidgets('save corrections sends the correction email right away', (
+    tester,
+  ) async {
+    // a store with fake keys and a fake mailjet, so the email can really be sent
+    final keys = MemoryKeyStore();
+    var mailjetCalls = 0;
+    store = CountStore(
+      db,
+      clock: () => now,
+      keys: keys,
+      httpClient: MockClient((_) async {
+        mailjetCalls++;
+        return http.Response('{"Messages":[{"Status":"success"}]}', 200);
+      }),
+    );
+    await tester.runAsync(addDays);
+    await openCorrect(tester);
+    // the app start send already took the 2 daily emails
+    final before = mailjetCalls;
+    await tester.runAsync(() async {
+      await EmailSettingsStore(db, keys).saveEmails(
+        ownerEmail: 'owner@example.com',
+        senderEmail: 'reports@example.com',
+      );
+    });
+    keys.values[ApiKey.mailjetKey] = 'test-key';
+    keys.values[ApiKey.mailjetSecret] = 'test-secret';
+
+    await tester.tap(find.byKey(Key('fix_count_$friesId')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('end_field')), '6');
+    await tester.pump();
+    await typeReasonAndAdd(tester, 'typo');
+    await saveAll(tester);
+    await waitForDb(tester);
+
+    final emails = await correctionEmails(tester);
+    expect(emails.single['status'], 'sent');
+    expect(mailjetCalls, greaterThan(before));
   });
 
   testWidgets('a save that fails says so and keeps the waiting change', (
