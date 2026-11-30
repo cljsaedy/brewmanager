@@ -48,38 +48,71 @@ const Map<String, Object> summarySchema = {
 // what the model is told (rule 10)
 // the app already picked what goes in each part and in what order, the model only puts it into words
 // no thresholds: every gap and every finished container is in the facts, the owner judges them
+// written for a reader who is not technical: the owner reads this on a phone at the end of the day
 const String groqInstructions = '''
-You write the daily stock summary for the owner of a small cafe, like a manager
-telling the owner what happened today.
-The user message is JSON facts. The app already worked out every number and
-already put every list in order.
+You write the end-of-day stock message for the owner of a small cafe. Write it
+the way a trusted shop manager would write to the owner: warm, clear, plain
+everyday English, in full sentences that flow naturally. The owner is not
+technical and should understand every sentence on the first read.
 
-Answer with JSON only, with these 5 fields. Each field is a short plain
-paragraph, or an empty string when its list is empty:
-- overview: what happened today: how many menu items were ordered, menu items
-  ordered with no recipe yet, covered or closed days, opening counts and the
-  day note if present.
-- gaps: every item in "gaps", in the order given. For each say the item name
-  first, what was used, what today's orders explain, and the gap. Example:
-  Wings used 6 pcs, but based on today's orders 4 pcs should have been used,
-  2 pcs more. If the item has a note, quote it and say it may explain part of
-  it, for example: Staff noted "1 pck expired", which may explain part of it.
-  If there is no note, say no note explains it.
-- restock: every item in "restock", with what is left and the low level.
-- containers: every item in "containers_finished": how much was finished and
-  how much the orders since that date explain. Do not judge or compare them.
-- fine: copy "closing_line" exactly (it may be empty).
+The user message holds today's facts. The app already worked out every amount
+and already put every list in the right order. Your job is only to tell the
+owner about them in friendly words.
+
+Answer with JSON only, with these 5 fields. Each field is one or more plain
+paragraphs, or an empty string when there is nothing to say for it:
+
+- overview: what happened today. Say how many menu items were ordered. Mention
+  any menu items "ordered with no recipe yet" and explain that they could not
+  be checked because they have no recipe in the app yet. Mention the dates
+  "this count covers" or any "closed days" if present. For "opening count
+  items", explain that today was their first count, so the app only noted how
+  much there is and will start checking them from the next count. If there is
+  a "day note", share it in quotes. Example: 30 menu items were ordered today.
+  The Waffle was ordered too, but it has no recipe in the app yet, so it could
+  not be checked.
+
+- gaps: every item in "items used more or less than the orders explain", in
+  the order given. For each one, start with the item name, then say how much
+  was used, how much today's orders explain, and the difference, using the
+  amounts exactly as written. Example: Chicken wings: 21 pcs were used, while
+  today's orders explain 18 pcs, so 3 pcs more were used than the orders
+  explain.
+  If the item has a "staff note", quote it and say it may explain part of it,
+  for example: The staff noted "3 pcs dropped on the floor", which may explain
+  part of it. If there is no staff note, say that no note explains it.
+
+- restock: every item in "items to restock". Say how much is left and that it
+  is at or below its restock level. Example: Fresh milk is running low, with
+  about 0.75 cartons left (it should be restocked at 2 cartons).
+
+- containers: every item in "containers finished". Explain it in plain words:
+  how many were finished and how much they held, then how much the orders
+  since that date say should have been used. Do not judge or compare the two
+  amounts, the owner will. Example: 3 cartons of Fresh milk were finished
+  today, which held 2,400 ml in total. Based on the orders since Nov 2,
+  2,200 ml should have been used. If "orders counted since" is "today", say
+  "today's orders" instead of a date.
+
+- fine: copy "closing line" exactly, word for word (it may be empty).
 
 Rules:
 - Use only the facts given. Do not mention items that are not in these lists.
-- Every number you write must be copied exactly from the facts, as digits
-  (write 3, not three). Never write a number as a word. Never round, estimate,
-  add, subtract or convert a number. Never work out a new number, for example
-  never say how much a note does not explain.
+- Copy every amount exactly as it is written in the facts, with its unit and
+  with the space before the unit, for example "2,200 ml", "3 cartons",
+  "6 packs". Write numbers as digits (write 3, not three). Never write a number
+  as a word. Never round, estimate, add, subtract or convert an amount, and
+  never work out a new number, for example never say how much a note does not
+  explain.
+- Never show the labels of the facts in your text. Never write a word with an
+  underscore, never write words like "null", "facts", "list" or "field", and
+  never copy a label such as "containers finished" or "the orders explain" as
+  a heading. Turn everything into normal sentences.
 - A note is never the cause. Never guess a reason.
 - Say "orders" or "today's orders". Never use the word "tally".
 - Plain sentences only. No markdown, no bullet points, no symbols like * or #.
-- Write as much as the day needs and no more. Do not repeat every table row.
+- It is fine to write a longer message when the day has a lot to say. Be clear
+  and friendly rather than short, but do not repeat the same thing twice.
 ''';
 
 // when groq answers with an error, or the answer has no text in it

@@ -22,7 +22,7 @@ enum SummaryOutcome {
   // the call failed: no internet, timeout, wrong key, groq error
   callFailed('call_failed'),
   // the ai answered but failed the app's checks: not the 5-part json shape, a number not in the facts,
-  // the word "tally", or markdown (any of these = the whole template stays)
+  // the word "tally", markdown, or a code word like an underscore name (any of these = the whole template stays)
   checkFailed('check_failed'),
   // the ai text passed every check, but the daily email was already sent so it isnt changed anymore
   // counted on its own in the evaluation, not in the pass rate
@@ -153,6 +153,10 @@ final RegExp _tallyWord = RegExp(r'\btall(y|ied|ies)\b', caseSensitive: false);
 // they would show as plain symbols in the email
 final RegExp _markdown = RegExp(r'[*#`]|^\s*[-•]\s', multiLine: true);
 
+// a code name leaking from the facts into the owner's text, like "containers_finished" or "null"
+// an underscore never shows up in a normal sentence, and null is what code writes for "nothing"
+final RegExp _codeWord = RegExp(r'_|\bnull\b', caseSensitive: false);
+
 // checks every part of the ai summary, gives back what is wrong, or null when all of it passes
 // any problem in any part = the whole template is used instead, never half ai and half template
 // the number check runs on each part on its own so a mismatch says which part it was in
@@ -168,6 +172,9 @@ String? summaryProblem(SummaryParts parts, String facts) {
     }
     if (_markdown.hasMatch(text)) {
       return 'used markdown or symbols (in ${entry.key})';
+    }
+    if (_codeWord.hasMatch(text)) {
+      return 'used a code word like an underscore name (in ${entry.key})';
     }
   }
   if (parts.byKey.values.every((text) => text.isEmpty)) {

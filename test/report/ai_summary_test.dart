@@ -305,20 +305,23 @@ void main() {
 
     final body = jsonDecode(sentBody!) as Map<String, dynamic>;
     final facts = jsonDecode(body['messages'][1]['content'] as String);
-    expect(facts['menu_items_ordered_today'], 2);
-    expect(facts['gaps'], [
+    expect(facts['menu items ordered today'], 2);
+    // plain labels, and every amount already has its unit, ready to copy into a sentence
+    // no staff note, so that label is left out instead of being null
+    expect(facts['items used more or less than the orders explain'], [
       {
         'item': 'Fries pack',
-        'unit': 'packs',
-        'used': 3,
-        'expected_from_orders': 2,
-        'gap': 1,
-        'gap_is': 'more used than orders explain',
-        'note': null,
+        'used': '3 packs',
+        'the orders explain': '2 packs',
+        'difference': '1 pack more than the orders explain',
       },
     ]);
     // there is a gap, so no closing line
-    expect(facts['closing_line'], '');
+    expect(facts['closing line'], '');
+    // no code names or null for the ai to copy into the owner's text
+    final factsText = body['messages'][1]['content'] as String;
+    expect(factsText, isNot(contains('_')));
+    expect(factsText, isNot(contains('null')));
     // the barista word never reaches the ai
     expect(body['messages'][1]['content'], isNot(contains('tall')));
     expect(sentBody, isNot(contains('987')));
@@ -363,6 +366,23 @@ void main() {
 
       expect(outcome, SummaryOutcome.checkFailed);
       expect(await lastTry(), contains('markdown'));
+    }
+  });
+
+  test('a code name or null in the text keeps the template', () async {
+    for (final text in [
+      'Fresh milk containers_finished 3 cartons.',
+      'Fries pack had a note of null.',
+    ]) {
+      final outcome = await AiSummary(
+        db,
+        keys,
+        groqSays(aiJson(gaps: text)),
+      ).improve(dayId);
+
+      expect(outcome, SummaryOutcome.checkFailed);
+      expect(await lastTry(), contains('code word'));
+      expect(await source(), 'template');
     }
   });
 
