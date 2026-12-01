@@ -28,6 +28,13 @@ void main() {
     });
   });
 
+  group('weekEndOf', () {
+    test('gives the sunday 6 days later, across a month too', () {
+      expect(weekEndOf('2026-11-23'), '2026-11-29');
+      expect(weekEndOf('2026-11-30'), '2026-12-06');
+    });
+  });
+
   group('groupByWeek', () {
     test('adds the days of each week, oldest first', () {
       final weeks = groupByWeek([
@@ -59,6 +66,19 @@ void main() {
 
       expect(weeks.single.used, 7);
       expect(weeks.single.expected, 2);
+      // only the day with a recipe has a gap, the no recipe day isnt counted as one
+      expect(weeks.single.gap, 1);
+    });
+
+    test('the week gap adds the day gaps, + and - can cancel', () {
+      final weeks = groupByWeek([
+        day('2026-11-02', 3, 2),
+        day('2026-11-03', 2, 4),
+      ]);
+
+      // +1 and -2
+      expect(weeks.single.gap, -1);
+      expect(groupByWeek([day('2026-11-02', 3, null)]).single.gap, isNull);
     });
   });
 

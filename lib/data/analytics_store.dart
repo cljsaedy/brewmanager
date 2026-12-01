@@ -28,6 +28,8 @@ class Analytics {
     required this.daysByItem,
     required this.checks,
     required this.noRecipe,
+    required this.daysSubmitted,
+    required this.ordersTotal,
   });
 
   // number items counted in these dates, by category then name (archived ones too, history stays right)
@@ -37,6 +39,10 @@ class Analytics {
   // every container finished in these dates, newest first
   final List<DatedCheck> checks;
   final List<NoRecipeEntry> noRecipe;
+  // how many submitted counts are in these dates (closed days arent counts)
+  final int daysSubmitted;
+  // every menu item ordered in these dates added up, for the overview cards at the top
+  final int ordersTotal;
 }
 
 // reads what submit and corrections saved, for the owner's analytics tab (feature 10)
@@ -138,7 +144,31 @@ class AnalyticsStore {
           ),
       ],
       noRecipe: await _noRecipe(from, to),
+      daysSubmitted: await _count(
+        "SELECT COUNT(*) AS n FROM business_days WHERE status = 'submitted' "
+        'AND business_date BETWEEN ? AND ?',
+        from,
+        to,
+      ),
+      // SUM gives null when there are no orders, _count turns that into 0
+      ordersTotal: await _count(
+        '''
+        SELECT SUM(tally_lines.qty) AS n
+        FROM tally_lines
+        JOIN business_days ON business_days.id = tally_lines.day_id
+        WHERE business_days.status = 'submitted'
+          AND business_days.business_date BETWEEN ? AND ?
+        ''',
+        from,
+        to,
+      ),
     );
+  }
+
+  // runs a query that gives back 1 number called n, 0 when it is empty
+  Future<int> _count(String sql, String from, String to) async {
+    final rows = await _db.rawQuery(sql, [from, to]);
+    return (rows.first['n'] as num?)?.toInt() ?? 0;
   }
 
   // the stock items with these ids, archived ones too

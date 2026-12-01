@@ -32,6 +32,7 @@ class WeekPoint {
     required this.weekStart,
     required this.used,
     required this.expected,
+    required this.gap,
   });
 
   // the monday of that week, YYYY-MM-DD
@@ -39,6 +40,10 @@ class WeekPoint {
   final double used;
   // null when no day of that week had an expected
   final double? expected;
+  // the days' gaps added up, null when no day of that week had a gap
+  // added from the days and not worked out as used - expected, since a day with no recipe
+  // adds to used but has no expected, so used - expected would count it as a gap
+  final double? gap;
 }
 
 // the monday of the week a date is in, YYYY-MM-DD
@@ -53,11 +58,23 @@ String weekStartOf(String date) {
   return monday.toIso8601String().substring(0, 10);
 }
 
+// the sunday that ends the week starting on this monday, YYYY-MM-DD
+// used for the week labels on the chart, like "Nov 23–29"
+String weekEndOf(String weekStart) {
+  final monday = DateTime.utc(
+    int.parse(weekStart.substring(0, 4)),
+    int.parse(weekStart.substring(5, 7)),
+    int.parse(weekStart.substring(8, 10)),
+  );
+  return monday.add(const Duration(days: 6)).toIso8601String().substring(0, 10);
+}
+
 // adds the days up per week (monday to sunday), oldest week first
 // expected only adds the days that had one, a week where none did stays null
 List<WeekPoint> groupByWeek(List<UsagePoint> days) {
   final used = <String, double>{};
   final expected = <String, double>{};
+  final gap = <String, double>{};
   for (final day in days) {
     final week = weekStartOf(day.date);
     used[week] = (used[week] ?? 0) + day.used;
@@ -65,6 +82,8 @@ List<WeekPoint> groupByWeek(List<UsagePoint> days) {
     if (dayExpected != null) {
       expected[week] = (expected[week] ?? 0) + dayExpected;
     }
+    final dayGap = day.gap;
+    if (dayGap != null) gap[week] = (gap[week] ?? 0) + dayGap;
   }
   final weeks = used.keys.toList()..sort();
   return [
@@ -73,6 +92,7 @@ List<WeekPoint> groupByWeek(List<UsagePoint> days) {
         weekStart: week,
         used: roundAmount(used[week]!),
         expected: expected[week] == null ? null : roundAmount(expected[week]!),
+        gap: gap[week] == null ? null : roundAmount(gap[week]!),
       ),
   ];
 }

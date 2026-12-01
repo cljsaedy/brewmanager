@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/analytics_store.dart';
+import '../../data/stock_item.dart';
 import '../../logic/analytics_math.dart';
 import '../../logic/formatting.dart';
 import '../../report/report_text.dart';
@@ -11,8 +12,10 @@ import 'usage_chart.dart';
 const List<int> rangeDays = [7, 30, 90];
 
 // the owner's analytics tab (feature 10)
-// left: a chart of used vs expected (from orders) for 1 number item, by day or by week,
+// top: 4 overview cards for the chosen dates (counts only, nothing judged)
+// left: a bar chart of used vs expected (from orders) for 1 number item, by day or by week,
 // and under it a plain table of every number item: days counted, days with a gap, total gap
+// tapping a row in the table puts that item on the chart
 // right: every container finished, and menu items ordered with no recipe yet
 // no thresholds, no filtering, no highlighting: the owner judges (rule 7)
 // owner wording: "orders", never "tally"
@@ -29,7 +32,7 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
   // width of the right column
   static const double _sideWidth = 340;
   // height of the chart
-  static const double _chartHeight = 280;
+  static const double _chartHeight = 260;
 
   // how many days back, one of rangeDays
   int _days = rangeDays.first;
@@ -93,6 +96,8 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(context, last),
+        const SizedBox(height: 12),
+        _overview(context, data),
         const SizedBox(height: 12),
         Expanded(
           child: Row(
@@ -209,6 +214,95 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     );
   }
 
+  // 4 cards with plain counts for the chosen dates, like the cards at the top of a dashboard
+  // all the same color on purpose: they only count, they never say if a number is good or bad
+  Widget _overview(BuildContext context, Analytics data) {
+    final finished = data.checks.fold<int>(
+      0,
+      (sum, entry) => sum + entry.check.containers,
+    );
+    final cards = [
+      _stat(
+        context,
+        icon: Icons.event_available_outlined,
+        title: 'Days submitted',
+        value: data.daysSubmitted,
+      ),
+      _stat(
+        context,
+        icon: Icons.receipt_long_outlined,
+        title: 'Menu items ordered',
+        value: data.ordersTotal,
+      ),
+      _stat(
+        context,
+        icon: Icons.inventory_2_outlined,
+        title: 'Containers finished',
+        value: finished,
+      ),
+      _stat(
+        context,
+        icon: Icons.menu_book_outlined,
+        title: 'No recipe yet',
+        value: data.noRecipe.length,
+      ),
+    ];
+    return Row(
+      key: const Key('analytics_overview'),
+      children: [
+        for (var i = 0; i < cards.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: cards[i]),
+        ],
+      ],
+    );
+  }
+
+  Widget _stat(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required int value,
+  }) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            // the icon in a soft cream square, like the reference dashboard
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.cream,
+                borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+              ),
+              child: Icon(icon, color: AppColors.espresso, size: 22),
+            ),
+            const SizedBox(width: 12),
+            // Expanded = long titles wrap instead of pushing the card wider
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.bodySmall),
+                  Text(
+                    '$value',
+                    style: text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textMain,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _chartCard(BuildContext context, Analytics data) {
     final text = Theme.of(context).textTheme;
     final items = data.numberItems;
@@ -230,20 +324,30 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     final points = _byWeek
         ? [
             for (final week in groupByWeek(days))
+              // the whole week as the label, like "Nov 23–29" (monday to sunday),
+              // only the monday looked like a day that was never counted
               ChartPoint(
-                label: 'Wk ${formatShortDate(week.weekStart)}',
+                label: formatCovers(week.weekStart, weekEndOf(week.weekStart)),
+                title:
+                    'Week of '
+                    '${formatCovers(week.weekStart, weekEndOf(week.weekStart))}',
                 used: week.used,
                 expected: week.expected,
+                gapText: week.gap == null ? null : gapCell(item, week.gap!),
               ),
           ]
         : [
             for (final day in days)
               ChartPoint(
                 label: formatShortDate(day.date),
+                title: formatLongDate(day.date),
                 used: day.used,
                 expected: day.expected,
+                gapText: day.gap == null ? null : gapCell(item, day.gap!),
               ),
           ];
+    // this item's row of the table, for the line under the title
+    final summary = summarizeGaps({item.id!: days}).single;
 
     return Card(
       child: Padding(
@@ -255,9 +359,24 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
               children: [
                 // Expanded = the title takes what is left and wraps, the item picker keeps its size
                 Expanded(
-                  child: Text(
-                    'Used vs. expected (from orders)',
-                    style: text.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Used vs. expected (from orders)',
+                        style: text.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        key: const Key('chart_summary'),
+                        '${item.name}: total gap '
+                        '${gapCell(item, summary.totalGap)} · '
+                        '${summary.daysWithGap} of ${summary.daysCounted} '
+                        '${summary.daysCounted == 1 ? 'day' : 'days'} '
+                        'counted had a gap',
+                        style: text.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -275,15 +394,19 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             // Wrap = goes to a 2nd line when the card is narrow instead of running off the side
             Wrap(
               spacing: 16,
               runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _legend(AppColors.espresso, 'Used'),
                 _legend(AppColors.caramel, 'Expected (from orders)'),
-                Text('in ${item.unitWord}', style: text.bodySmall),
+                Text(
+                  'in ${item.unitWord} · tap a bar for the numbers',
+                  style: text.bodySmall,
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -297,11 +420,19 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
     );
   }
 
+  // a small colored square and its label
   Widget _legend(Color color, String label) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 14, height: 4, color: color),
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.bodySmall),
       ],
@@ -309,22 +440,39 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
   }
 
   // every number item in these dates, sorted by total gap, no filtering or highlighting
+  // a row can be tapped to put that item on the chart, the chart icon marks which one is on it
   Widget _gapTable(BuildContext context, Analytics data) {
     final text = Theme.of(context).textTheme;
     if (data.numberItems.isEmpty) return const SizedBox.shrink();
     final items = {for (final item in data.numberItems) item.id!: item};
     final rows = summarizeGaps(data.daysByItem);
 
-    Widget cell(String value, {bool header = false, bool right = false}) {
+    Widget header(String value, {bool right = false}) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: Text(
           value,
           textAlign: right ? TextAlign.right : TextAlign.left,
-          style: header ? text.bodySmall : text.bodyMedium,
+          style: text.bodySmall,
         ),
       );
     }
+
+    // TableRowInkWell = the whole row reacts to a tap, not only the text
+    Widget cell(int id, Widget child) {
+      return TableRowInkWell(
+        onTap: () => setState(() => _itemId = id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: child,
+        ),
+      );
+    }
+
+    Widget number(int id, String value) => cell(
+      id,
+      Text(value, textAlign: TextAlign.right, style: text.bodyMedium),
+    );
 
     return Card(
       child: Padding(
@@ -336,7 +484,8 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
             const SizedBox(height: 2),
             Text(
               'Items counted in pieces. Gap = used − expected (from orders), '
-              '+ means more was used than the orders explain.',
+              '+ means more was used than the orders explain. '
+              'Tap an item to show it on the chart.',
               style: text.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -355,21 +504,46 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
                 TableRow(
                   decoration: const BoxDecoration(color: AppColors.cream),
                   children: [
-                    cell('Item', header: true),
-                    cell('Days counted', header: true, right: true),
-                    cell('Days with a gap', header: true, right: true),
-                    cell('Total gap', header: true, right: true),
+                    header('Item'),
+                    header('Days counted', right: true),
+                    header('Days with a gap', right: true),
+                    header('Total gap', right: true),
                   ],
                 ),
                 for (final row in rows)
                   TableRow(
+                    key: ValueKey('gap_row_${row.stockItemId}'),
                     children: [
-                      cell(items[row.stockItemId]!.name),
-                      cell('${row.daysCounted}', right: true),
-                      cell('${row.daysWithGap}', right: true),
                       cell(
+                        row.stockItemId,
+                        Row(
+                          children: [
+                            // the chart icon shows which item is on the chart now,
+                            // the empty box keeps every name lined up
+                            SizedBox(
+                              width: 24,
+                              child: row.stockItemId == _itemId
+                                  ? const Icon(
+                                      Icons.bar_chart,
+                                      size: 18,
+                                      color: AppColors.espresso,
+                                    )
+                                  : null,
+                            ),
+                            Expanded(
+                              child: Text(
+                                items[row.stockItemId]!.name,
+                                style: text.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      number(row.stockItemId, '${row.daysCounted}'),
+                      number(row.stockItemId, '${row.daysWithGap}'),
+                      number(
+                        row.stockItemId,
                         gapCell(items[row.stockItemId]!, row.totalGap),
-                        right: true,
                       ),
                     ],
                   ),
@@ -406,21 +580,91 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
             else
               for (final entry in data.checks)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(formatLongDate(entry.date), style: text.bodySmall),
-                      Text(
-                        checkSentence(entry.check, entry.date),
-                        style: text.bodyMedium,
-                      ),
-                    ],
-                  ),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _checkTile(context, entry),
                 ),
           ],
         ),
       ),
+    );
+  }
+
+  // 1 finished container: the item and day on top, then what it held and what the orders explain side by side
+  // the 2 amounts are only put next to each other, no difference is worked out (rule 7)
+  Widget _checkTile(BuildContext context, DatedCheck entry) {
+    final text = Theme.of(context).textTheme;
+    final check = entry.check;
+    final item = check.item;
+    final expected = check.expectedSinceLast;
+    // the check counts the orders from since_date to the day it was finished
+    final since = check.sinceDate == entry.date
+        ? 'Orders that day'
+        : 'Orders since ${formatShortDate(check.sinceDate)}';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.name,
+                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(formatShortDate(entry.date), style: text.bodySmall),
+            ],
+          ),
+          Text(
+            '${formatContainers(check.containers.toDouble(), item.containerName)} '
+            'finished',
+            style: text.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _figure(
+                  context,
+                  'Held',
+                  amountText(item, check.containerTotal),
+                ),
+              ),
+              Expanded(
+                child: _figure(
+                  context,
+                  since,
+                  expected == null
+                      ? 'No recipe uses it'
+                      : amountText(item, expected),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // a small label with an amount under it
+  Widget _figure(BuildContext context, String label, String value) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: text.bodySmall),
+        Text(
+          value,
+          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ],
     );
   }
 
@@ -445,10 +689,26 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
               for (final entry in data.noRecipe)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    '${entry.name}: ordered on ${entry.days} '
-                    '${entry.days == 1 ? 'day' : 'days'}',
-                    style: text.bodyMedium,
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(entry.name, style: text.bodyMedium)),
+                      // how many days it was ordered on, in a small cream pill
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.cream,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'ordered on ${entry.days} '
+                          '${entry.days == 1 ? 'day' : 'days'}',
+                          style: text.bodySmall,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
           ],

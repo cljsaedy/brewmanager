@@ -139,6 +139,17 @@ void main() {
       expect(data.noRecipe.single.days, 2);
     });
 
+    test('days submitted and every order added up', () async {
+      final data = await AnalyticsStore(db).load('2026-11-01', '2026-11-03');
+
+      expect(data.daysSubmitted, 3);
+      // nov 2: 2 fries + 10 lattes + 1 waffle, nov 3: 2 fries + 1 waffle
+      expect(data.ordersTotal, 16);
+      final lastDay = await AnalyticsStore(db).load('2026-11-03', '2026-11-03');
+      expect(lastDay.daysSubmitted, 1);
+      expect(lastDay.ordersTotal, 3);
+    });
+
     test('dates outside the range are left out', () async {
       final data = await AnalyticsStore(db).load('2026-11-03', '2026-11-03');
 
@@ -183,48 +194,116 @@ void main() {
         for (final row in table.children)
           [
             for (final cell in row.children)
-              ((cell as Padding).child! as Text).data!,
+              tester
+                  .widgetList<Text>(
+                    find.descendant(
+                      of: find.byWidget(cell),
+                      matching: find.byType(Text),
+                    ),
+                  )
+                  .map((text) => text.data!)
+                  .join(),
           ],
       ];
     }
 
-    testWidgets('shows the chart, the gap table and the side lists', (
+    BarChart chart(WidgetTester tester) =>
+        tester.widget<BarChart>(find.byType(BarChart));
+
+    testWidgets('shows the overview, chart, gap table and side lists', (
       tester,
     ) async {
       await openAnalytics(tester);
 
-      expect(find.byType(LineChart), findsOneWidget);
+      // the overview cards: 3 days, 16 orders, 1 container, 1 menu item with no recipe
+      final overview = find.byKey(const Key('analytics_overview'));
+      for (final label in [
+        'Days submitted',
+        'Menu items ordered',
+        'Containers finished',
+        'No recipe yet',
+      ]) {
+        expect(
+          find.descendant(of: overview, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: overview, matching: find.text('16')),
+        findsOneWidget,
+      );
+
+      expect(find.byType(BarChart), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('chart_summary'))).data,
+        'Fries pack: total gap +1 pack · 1 of 2 days counted had a gap',
+      );
       await scrollTo(tester, find.byKey(const Key('gap_table')), 0);
       expect(tableText(tester), [
         ['Item', 'Days counted', 'Days with a gap', 'Total gap'],
         ['Fries pack', '2', '1', '+1 pack'],
       ]);
-      expect(
-        find.text(
-          'Caramel syrup: 1 bottle (1,000 ml) finished. '
-          'Based on orders since Nov 1, 300 ml should have been used.',
-        ),
-        findsOneWidget,
-      );
-      await scrollTo(tester, find.text('Waffle: ordered on 2 days'), 1);
-      expect(find.text('Waffle: ordered on 2 days'), findsOneWidget);
+      // the container check: held and what the orders explain side by side, no difference
+      expect(find.text('1 bottle finished'), findsOneWidget);
+      expect(find.text('1,000 ml'), findsOneWidget);
+      expect(find.text('Orders since Nov 1'), findsOneWidget);
+      expect(find.text('300 ml'), findsOneWidget);
+      await scrollTo(tester, find.text('Waffle'), 1);
+      expect(find.text('ordered on 2 days'), findsOneWidget);
       // owner wording
       expect(find.textContaining('Tally'), findsNothing);
       expect(find.textContaining('tally'), findsNothing);
     });
 
+    testWidgets('by day has a used and an expected bar for each day', (
+      tester,
+    ) async {
+      await openAnalytics(tester);
+
+      final groups = chart(tester).data.barGroups;
+      expect(groups, hasLength(2));
+      // nov 2: used 3, expected 2
+      expect([for (final rod in groups.first.barRods) rod.toY], [3, 2]);
+    });
+
+    testWidgets('a tap opens the popup of that day, a 2nd tap closes it', (
+      tester,
+    ) async {
+      await openAnalytics(tester);
+      // the test screen is short, so scroll the whole chart into view first
+      await tester.ensureVisible(find.byType(BarChart));
+      await tester.pumpAndSettle();
+      // a spot low on the first day's bars (2 days, so the first group sits at about a quarter across)
+      final box = tester.getRect(find.byType(BarChart));
+      final firstDay = Offset(
+        box.left + 44 + (box.width - 44) * 0.25,
+        box.bottom - 60,
+      );
+      List<int> open() => [
+        for (final group in chart(tester).data.barGroups)
+          group.showingTooltipIndicators.length,
+      ];
+      expect(open(), [0, 0]);
+
+      await tester.tapAt(firstDay);
+      await tester.pumpAndSettle();
+      expect(open(), [1, 0]);
+
+      await tester.tapAt(firstDay);
+      await tester.pumpAndSettle();
+      expect(open(), [0, 0]);
+    });
+
     testWidgets('by week puts the 2 days in 1 week', (tester) async {
       await openAnalytics(tester);
-      LineChart chart() => tester.widget<LineChart>(find.byType(LineChart));
-      expect(chart().data.lineBarsData.first.spots, hasLength(2));
 
       await tester.tap(find.text('By week'));
       await tester.pumpAndSettle();
 
-      // nov 2 and nov 3 2026 are in the week of mon nov 2
-      final spots = chart().data.lineBarsData.first.spots;
-      expect(spots, hasLength(1));
-      expect(spots.single.y, 5);
+      // nov 2 and nov 3 2026 are in the week of mon nov 2: used 3 + 2, expected 2 + 2
+      final groups = chart(tester).data.barGroups;
+      expect(groups, hasLength(1));
+      expect([for (final rod in groups.single.barRods) rod.toY], [5, 4]);
     });
   });
 }
