@@ -303,6 +303,17 @@ void main() {
       }
     }
 
+    test('idsInRecipes only has items an active recipe line uses', () async {
+      final inRecipe = await store.add(syrup());
+      final oldRecipe = await store.add(syrup(name: 'Vanilla syrup'));
+      await store.add(friesPack());
+      await addRecipes(inRecipe, ['Caramel latte']);
+      // only in an archived line = not in a recipe anymore
+      await addRecipes(oldRecipe, ['Vanilla latte'], archived: true);
+
+      expect(await store.idsInRecipes(), {inRecipe});
+    });
+
     test('cannot archive while an active recipe uses it', () async {
       final id = await store.add(syrup());
       // added out of order on purpose, the message lists them a-z

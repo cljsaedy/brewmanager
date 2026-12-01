@@ -489,6 +489,57 @@ void main() {
       expect(find.text('Caramel syrup'), findsOneWidget);
     });
 
+    testWidgets('the cards count the items, search filters the rows', (
+      tester,
+    ) async {
+      await addItems(tester, [
+        syrup,
+        const StockItem(
+          name: 'Fries pack',
+          category: 'Food',
+          baseUnit: BaseUnit.pcs,
+          countType: CountType.number,
+          lowMode: LowMode.exact,
+          lowValue: 5,
+        ),
+      ]);
+      await openStockItems(tester);
+
+      // 2 items: 1 container, 1 number, no recipes yet so both are not in a recipe
+      final overview = find.byKey(const Key('stock_overview'));
+      String valueOf(String title) {
+        final card = find.ancestor(
+          of: find.descendant(of: overview, matching: find.text(title)),
+          matching: find.byType(Card),
+        );
+        return tester
+            .widgetList<Text>(
+              find.descendant(of: card, matching: find.byType(Text)),
+            )
+            .last
+            .data!;
+      }
+
+      expect(valueOf('Stock items'), '2');
+      expect(valueOf('Container items'), '1');
+      expect(valueOf('Number items'), '1');
+      expect(valueOf('Not in a recipe'), '2');
+      expect(find.text('Not in a recipe'), findsNWidgets(3));
+      // each category title says how many items it has
+      expect(find.text('  ·  1'), findsNWidgets(2));
+
+      await tester.enterText(find.byKey(const Key('stock_search')), 'FRIES');
+      await tester.pump();
+      expect(find.text('Fries pack'), findsOneWidget);
+      expect(find.text('Caramel syrup'), findsNothing);
+      // the cards still count every item, the search only filters the rows
+      expect(valueOf('Stock items'), '2');
+
+      await tester.enterText(find.byKey(const Key('stock_search')), 'milk');
+      await tester.pump();
+      expect(find.text('No items match "milk".'), findsOneWidget);
+    });
+
     testWidgets('category chips fill the category box', (tester) async {
       await addItems(tester, [syrup]);
       await openAdd(tester);

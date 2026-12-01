@@ -6,6 +6,7 @@ import '../../logic/analytics_math.dart';
 import '../../logic/formatting.dart';
 import '../../report/report_text.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/stat_card.dart';
 import 'usage_chart.dart';
 
 // the chosen dates: the last this many days, ending at the newest submitted day
@@ -222,85 +223,28 @@ class _AnalyticsTabState extends State<AnalyticsTab> {
       (sum, entry) => sum + entry.check.containers,
     );
     final cards = [
-      _stat(
-        context,
+      StatCard(
         icon: Icons.event_available_outlined,
         title: 'Days submitted',
         value: data.daysSubmitted,
       ),
-      _stat(
-        context,
+      StatCard(
         icon: Icons.receipt_long_outlined,
         title: 'Menu items ordered',
         value: data.ordersTotal,
       ),
-      _stat(
-        context,
+      StatCard(
         icon: Icons.inventory_2_outlined,
         title: 'Containers finished',
         value: finished,
       ),
-      _stat(
-        context,
+      StatCard(
         icon: Icons.menu_book_outlined,
         title: 'No recipe yet',
         value: data.noRecipe.length,
       ),
     ];
-    return Row(
-      key: const Key('analytics_overview'),
-      children: [
-        for (var i = 0; i < cards.length; i++) ...[
-          if (i > 0) const SizedBox(width: 12),
-          Expanded(child: cards[i]),
-        ],
-      ],
-    );
-  }
-
-  Widget _stat(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required int value,
-  }) {
-    final text = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            // the icon in a soft cream square, like the reference dashboard
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColors.cream,
-                borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
-              ),
-              child: Icon(icon, color: AppColors.espresso, size: 22),
-            ),
-            const SizedBox(width: 12),
-            // Expanded = long titles wrap instead of pushing the card wider
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: text.bodySmall),
-                  Text(
-                    '$value',
-                    style: text.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textMain,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return StatRow(key: const Key('analytics_overview'), cards: cards);
   }
 
   Widget _chartCard(BuildContext context, Analytics data) {

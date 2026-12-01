@@ -124,6 +124,16 @@ class StockItemStore {
     return rows.first['used'] == 1;
   }
 
+  // the ids of the stock items that some active recipe line uses
+  // an item not in here gets no expected usage, the stock items tab marks it "Not in a recipe"
+  // archived recipe lines are left out since they are only kept for old reports
+  Future<Set<int>> idsInRecipes() async {
+    final rows = await _db.rawQuery(
+      'SELECT DISTINCT stock_item_id FROM recipe_lines WHERE is_archived = 0',
+    );
+    return {for (final row in rows) row['stock_item_id'] as int};
+  }
+
   // gives back why the item cant be archived, or null if it can (rule 12)
   // blocked while any active recipe line uses it, so recipes never point to a hidden item
   // archived recipe lines dont block it, they are only kept for old reports
