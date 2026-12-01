@@ -149,7 +149,7 @@ void main() {
       expect(find.text('Caramel syrup'), findsOneWidget);
       expect(find.text('SYRUPS'), findsOneWidget);
       // the header still counts all the items
-      expect(find.text('2 items'), findsOneWidget);
+      expect(find.text('0 of 2 counted today'), findsOneWidget);
     });
 
     testWidgets('All brings every row back', (tester) async {
@@ -198,7 +198,7 @@ void main() {
       expect(find.text('Fries pack'), findsNothing);
       // the title goes too since no row is left under it
       expect(find.text('FOOD'), findsNothing);
-      expect(find.text('3 items'), findsOneWidget);
+      expect(find.text('0 of 3 counted today'), findsOneWidget);
     });
 
     testWidgets('works together with the restock filter', (tester) async {
@@ -364,10 +364,13 @@ void main() {
 
     expect(find.text('Caramel syrup'), findsOneWidget);
     expect(find.text('bottle • ml'), findsOneWidget);
-    expect(find.text('2.75'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('3.5'), findsOneWidget);
+    // only in the rows, the filter chips have numbers too ("All 1")
+    Finder cell(String value) =>
+        find.descendant(of: find.byType(ListView), matching: find.text(value));
+    expect(cell('2.75'), findsOneWidget);
+    expect(cell('2'), findsOneWidget);
+    expect(cell('1'), findsOneWidget);
+    expect(cell('3.5'), findsOneWidget);
   });
 
   testWidgets('a container with no name typed says container', (tester) async {
@@ -447,7 +450,7 @@ void main() {
 
     expect(find.text('FOOD'), findsOneWidget);
     expect(find.text('SYRUPS'), findsOneWidget);
-    expect(find.text('3 items'), findsOneWidget);
+    expect(find.text('0 of 3 counted today'), findsOneWidget);
   });
 
   testWidgets('the opening count badge only shows on an opening line', (
@@ -463,5 +466,50 @@ void main() {
 
     expect(find.text(openingCountBadge), findsOneWidget);
     expect(openingCountBadge, 'Opening count: please count');
+  });
+
+  testWidgets('the header counts touched rows, they get a check, '
+      'the filters say how many rows they show', (tester) async {
+    await showTab(
+      tester,
+      draftOf([
+        // touched and low: counted, restock
+        CountRow(line: line(end: 0, touched: true), item: friesPack),
+        // used today, not touched
+        CountRow(line: line(end: 5000), item: syrup, usedToday: true),
+        CountRow(
+          line: line(end: 5000),
+          item: syrup.copyWith(name: 'Vanilla syrup'),
+        ),
+      ]),
+    );
+
+    expect(find.text('1 of 3 counted today'), findsOneWidget);
+    expect(find.byKey(const Key('count_progress')), findsOneWidget);
+    // only the touched row has the check
+    expect(find.byKey(const Key('counted_check')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('filter_all')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('filter_used')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('filter_restock')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    // category titles count their rows
+    expect(find.text('  ·  2'), findsOneWidget);
   });
 }

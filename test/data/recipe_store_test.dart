@@ -242,4 +242,25 @@ void main() {
       expect(await stock.archiveProblem(milk), isNull);
     });
   });
+
+  test('allLines gives every active line per menu item, a-z', () async {
+    final beans = await addStock('Espresso beans', unit: BaseUnit.g);
+    final tea = await menu.add(const MenuItem(name: 'Tea', category: 'Tea'));
+    await recipes.addLine(latte, milk, 177.4410, inputUnit: 'oz');
+    await recipes.addLine(latte, beans, 18);
+    final teaMilk = await recipes.addLine(tea, milk, 50);
+    // changing the amount archives the old line, only the new one should come back
+    await recipes.changeAmount(teaMilk, 60);
+
+    final all = await recipes.allLines();
+
+    expect(all.keys, unorderedEquals([latte, tea]));
+    expect(all[latte]!.map((line) => line.stockName), [
+      'Espresso beans',
+      'Whole milk',
+    ]);
+    // the short text only has the unit the owner typed
+    expect(all[latte]!.last.shortAmountText, '6 oz');
+    expect(all[tea]!.single.amount, 60);
+  });
 }

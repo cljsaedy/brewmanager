@@ -110,6 +110,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // a text in the table rows only, the summary cards on top use some of the same words
+  Finder inRows(String text) {
+    return find.descendant(
+      of: find.byType(ListView),
+      matching: find.text(text),
+    );
+  }
+
   Future<void> openAdd(WidgetTester tester) async {
     await openMenu(tester);
     await tester.tap(find.text('Add item'));
@@ -151,9 +159,98 @@ void main() {
     // empty category was saved as Other
     expect(find.text('OTHER'), findsOneWidget);
     expect(find.text('1,500'), findsOneWidget);
-    expect(find.text('1 stock item'), findsOneWidget);
-    expect(find.text('No recipe yet'), findsOneWidget);
-    expect(find.text('Not compared'), findsOneWidget);
+    expect(find.text('Whole milk 150 ml'), findsOneWidget);
+    // in the rows, the cards on top have the same words as titles
+    expect(inRows('No recipe yet'), findsOneWidget);
+    // the last row is below the fold on the small tablet, the list only builds what is on screen
+    await tester.scrollUntilVisible(
+      find.text('Hot water'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(inRows('Not compared'), findsOneWidget);
+  });
+
+  testWidgets('the cards count the items, the recipe column lists the '
+      'stock items, search finds names and stock items', (tester) async {
+    // 4 stock items, the latte uses all 4 so only 3 show and "+1" counts the last
+    await tester.runAsync(() async {
+      for (final name in ['Caramel syrup', 'Espresso beans', 'Ice', 'Milk']) {
+        await StockItemStore(db).add(
+          StockItem(
+            name: name,
+            category: 'Bar',
+            baseUnit: BaseUnit.ml,
+            countType: CountType.container,
+            containerSize: 1000,
+            lowMode: LowMode.containers,
+            lowValue: 1,
+          ),
+        );
+      }
+    });
+    final latte = await addItem(
+      tester,
+      const MenuItem(name: 'Caramel latte', category: 'Coffee'),
+    );
+    final americano = await addItem(
+      tester,
+      const MenuItem(name: 'Americano', category: 'Coffee'),
+    );
+    await addItem(tester, const MenuItem(name: 'Mocha', category: 'Coffee'));
+    await addItem(
+      tester,
+      const MenuItem(name: 'Waffle', category: 'Food', noStock: true),
+    );
+    await addRecipeLineFor(tester, latte, 'Caramel syrup', 30);
+    await addRecipeLineFor(tester, latte, 'Espresso beans', 18);
+    await addRecipeLineFor(tester, latte, 'Ice', 100);
+    await addRecipeLineFor(tester, latte, 'Milk', 150);
+    await addRecipeLineFor(tester, americano, 'Espresso beans', 18);
+    await openMenu(tester);
+
+    // menu items, with a recipe, no recipe yet, not compared
+    final cards = find.byKey(const Key('menu_overview'));
+    for (final value in ['4', '2', '1']) {
+      expect(
+        find.descendant(of: cards, matching: find.text(value)),
+        findsWidgets,
+      );
+    }
+    expect(
+      find.descendant(of: cards, matching: find.text('Not compared')),
+      findsOneWidget,
+    );
+    // the latte lists 3 of its 4 stock items a-z, the 4th is in the "+1"
+    expect(
+      find.text('Caramel syrup 30 ml  ·  Espresso beans 18 ml  ·  Ice 100 ml'),
+      findsOneWidget,
+    );
+    expect(find.text('+1'), findsOneWidget);
+    // category titles say how many items they have
+    expect(find.text('  ·  3'), findsOneWidget);
+
+    // "beans" is in no name, but 2 recipes use espresso beans
+    await tester.enterText(find.byKey(const Key('menu_search')), 'BEANS');
+    await tester.pump();
+    expect(find.text('Caramel latte'), findsOneWidget);
+    expect(find.text('Americano'), findsOneWidget);
+    expect(find.text('Mocha'), findsNothing);
+    expect(find.text('Waffle'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('menu_search')), 'waf');
+    await tester.pump();
+    expect(find.text('Waffle'), findsOneWidget);
+    expect(find.text('Americano'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('menu_search')), 'tea');
+    await tester.pump();
+    expect(find.text('No items match "tea".'), findsOneWidget);
   });
 
   testWidgets('adds an item, chip fills the category, price is saved', (
@@ -260,7 +357,7 @@ void main() {
     await tester.pump();
     await tapSave(tester);
 
-    expect(find.text('Not compared'), findsOneWidget);
+    expect(inRows('Not compared'), findsOneWidget);
   });
 
   group('recipe', () {
@@ -644,7 +741,7 @@ void main() {
 
       await tester.tap(find.text('Active'));
       await waitForDb(tester);
-      expect(find.text('1 stock item'), findsOneWidget);
+      expect(find.text('Whole milk 6 oz'), findsOneWidget);
       final line = (await tester.runAsync(
         () => RecipeStore(db).lines(latte),
       ))!.single;

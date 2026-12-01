@@ -48,6 +48,23 @@ class RecipeLine {
     if (unit.factor == 1) return base;
     return '${formatWithUnit(shownAmount, unit.label)} ($base)';
   }
+
+  // shorter, only the unit the owner typed: "6 oz" or "150 ml"
+  // used in the menu table where there is no room for both
+  String get shortAmountText => formatWithUnit(shownAmount, shownUnit.label);
+}
+
+// makes a RecipeLine from a row of the joined recipe_lines + stock_items query
+RecipeLine _lineFromRow(Map<String, Object?> row) {
+  return RecipeLine(
+    id: row['id'] as int,
+    menuItemId: row['menu_item_id'] as int,
+    stockItemId: row['stock_item_id'] as int,
+    stockName: row['stock_name'] as String,
+    baseUnit: BaseUnit.values.byName(row['base_unit'] as String),
+    amount: (row['amount'] as num).toDouble(),
+    inputUnit: row['input_unit'] as String?,
+  );
 }
 
 // the recipe of each menu item = how much of each stock item it uses (rule 6)
@@ -71,19 +88,27 @@ class RecipeStore {
       ''',
       [menuItemId],
     );
-    return rows
-        .map(
-          (row) => RecipeLine(
-            id: row['id'] as int,
-            menuItemId: row['menu_item_id'] as int,
-            stockItemId: row['stock_item_id'] as int,
-            stockName: row['stock_name'] as String,
-            baseUnit: BaseUnit.values.byName(row['base_unit'] as String),
-            amount: (row['amount'] as num).toDouble(),
-            inputUnit: row['input_unit'] as String?,
-          ),
-        )
-        .toList();
+    return rows.map(_lineFromRow).toList();
+  }
+
+  // the active lines of every menu item, as {menu item id: its lines a-z}
+  // one query for the whole menu table, items missing from the map have no recipe yet
+  Future<Map<int, List<RecipeLine>>> allLines() async {
+    final rows = await _db.rawQuery('''
+      SELECT r.id, r.menu_item_id, r.stock_item_id, r.amount, r.input_unit,
+             s.name AS stock_name, s.base_unit
+      FROM recipe_lines r
+      JOIN stock_items s ON s.id = r.stock_item_id
+      WHERE r.is_archived = 0
+      ORDER BY s.name COLLATE NOCASE
+      ''');
+    final byItem = <int, List<RecipeLine>>{};
+    for (final row in rows) {
+      final line = _lineFromRow(row);
+      // putIfAbsent = makes the empty list the first time this menu item shows up
+      byItem.putIfAbsent(line.menuItemId, () => []).add(line);
+    }
+    return byItem;
   }
 
   // adds a stock item to a menu item's recipe, amount already in the stock item's base unit

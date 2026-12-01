@@ -52,6 +52,9 @@ class _CountTabState extends State<CountTab> {
   // the search box stays small, the title gets the rest of the row
   static const double _searchWidth = 180;
 
+  // width of the "counted today" bar under the title
+  static const double _progressWidth = 200;
+
   // how wide each column is compared to the others (flex), header and rows use the same ones
   // the numbers get a bigger share while the panel is open since the table is much narrower then
   int get _nameFlex => _compact ? 8 : 6;
@@ -147,7 +150,7 @@ class _CountTabState extends State<CountTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(context, rows, showTitle: isTall),
-              if (isTall) ...[_filters(), const SizedBox(height: 4)],
+              if (isTall) ...[_filters(rows), const SizedBox(height: 4)],
               _columnTitles(),
               // Expanded = the list gets all the height left in the card and scrolls inside it
               Expanded(child: _tableBody(context, rows)),
@@ -167,6 +170,8 @@ class _CountTabState extends State<CountTab> {
   }) {
     final text = Theme.of(context).textTheme;
     final count = rows?.length ?? 0;
+    // counted = the barista set the count (touched), a restock or a note alone doesnt count
+    final counted = rows?.where((row) => row.line.touched).length ?? 0;
 
     return Padding(
       padding: showTitle
@@ -175,7 +180,20 @@ class _CountTabState extends State<CountTab> {
       child: Row(
         children: [
           // the title takes the space on the left, this keeps the search box on the right
-          if (showTitle)
+          // panel open = the table is narrow, so only a short "3/8 counted" and the bar,
+          // the big title would wrap into 2 lines and push the rows down
+          if (showTitle && _compact)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$counted/$count counted', style: text.bodySmall),
+                  const SizedBox(height: 6),
+                  _progressBar(counted, count),
+                ],
+              ),
+            )
+          else if (showTitle)
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,9 +201,11 @@ class _CountTabState extends State<CountTab> {
                   Text('Logbook', style: text.headlineSmall),
                   const SizedBox(height: 2),
                   Text(
-                    count == 1 ? '1 item' : '$count items',
+                    '$counted of $count counted today',
                     style: text.bodySmall,
                   ),
+                  const SizedBox(height: 6),
+                  _progressBar(counted, count),
                 ],
               ),
             )
@@ -199,6 +219,28 @@ class _CountTabState extends State<CountTab> {
             child: _searchBox(),
           ),
         ],
+      ),
+    );
+  }
+
+  // a thin bar that fills up as items get counted, green once every item is counted
+  // only a guide, submit still works with items not counted (they keep the carried over end)
+  Widget _progressBar(int counted, int count) {
+    final done = count > 0 && counted == count;
+    return SizedBox(
+      key: const Key('count_progress'),
+      width: _progressWidth,
+      // ClipRRect = rounds the ends of the bar
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(
+          // 0 to 1, how much of the bar is filled
+          value: count == 0 ? 0 : counted / count,
+          minHeight: 6,
+          // divider color so the empty part still shows on the white card
+          backgroundColor: AppColors.divider,
+          color: done ? AppColors.okText : AppColors.caramel,
+        ),
       ),
     );
   }
@@ -240,12 +282,35 @@ class _CountTabState extends State<CountTab> {
     );
   }
 
-  // the filter buttons, Wrap = they go to the next line if the table is narrow
-  Widget _filters() {
-    Widget chip(Key key, String label, _CountFilter filter) {
+  // the filter buttons, each with how many rows it would show, Wrap = they go to the next line if the table is narrow
+  // the numbers count every row, the search doesnt change them
+  Widget _filters(List<CountRow>? rows) {
+    final all = rows ?? const <CountRow>[];
+    final used = all.where((row) => row.usedToday).length;
+    final restock = all.where((row) => row.restockRecommended).length;
+
+    Widget chip(Key key, String label, int count, _CountFilter filter) {
       return ChoiceChip(
         key: key,
-        label: Text(label),
+        // the number is its own Text so the label alone can still be found
+        // panel open = no number, the table is too narrow and "Restock recommended 5" wouldnt fit
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Flexible = on a very narrow table the label ends with "..." instead of running over
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+            if (!_compact) ...[
+              const SizedBox(width: 6),
+              Text(
+                '$count',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ],
+        ),
         selected: _filter == filter,
         showCheckmark: false,
         selectedColor: AppColors.cream,
@@ -259,9 +324,19 @@ class _CountTabState extends State<CountTab> {
         spacing: 8,
         runSpacing: 8,
         children: [
-          chip(const Key('filter_all'), 'All', _CountFilter.all),
-          chip(const Key('filter_used'), 'Used Today', _CountFilter.usedToday),
-          chip(const Key('filter_restock'), restockBadge, _CountFilter.restock),
+          chip(const Key('filter_all'), 'All', all.length, _CountFilter.all),
+          chip(
+            const Key('filter_used'),
+            'Used Today',
+            used,
+            _CountFilter.usedToday,
+          ),
+          chip(
+            const Key('filter_restock'),
+            restockBadge,
+            restock,
+            _CountFilter.restock,
+          ),
         ],
       ),
     );
@@ -356,17 +431,26 @@ class _CountTabState extends State<CountTab> {
     );
   }
 
-  // the rows with a category title above each group
+  // the rows with a category title above each group, the title says how many rows it has
   // rows already come sorted by category, so a new title goes in whenever the category changes
   Widget _table(List<CountRow> rows) {
+    // how many shown rows each category has, counted first so the title can show it
+    // lowercase so "Syrups" and "syrups" end up in one group
+    final perCategory = <String, int>{};
+    for (final row in rows) {
+      final category = row.item.category.toLowerCase();
+      perCategory[category] = (perCategory[category] ?? 0) + 1;
+    }
+
     final children = <Widget>[];
     String? lastCategory;
 
     for (final row in rows) {
-      // compare in lowercase so "Syrups" and "syrups" end up in one group
       final category = row.item.category.toLowerCase();
       if (category != lastCategory) {
-        children.add(CategoryTitle(row.item.category));
+        children.add(
+          CategoryTitle(row.item.category, count: perCategory[category]),
+        );
         lastCategory = category;
       }
       children.add(_row(row));
@@ -400,11 +484,28 @@ class _CountTabState extends State<CountTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    Row(
+                      children: [
+                        // Flexible = a long name wraps and still leaves room for the check
+                        Flexible(
+                          child: Text(
+                            item.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        // green check = the barista already counted this item today
+                        if (line.touched) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.check_circle,
+                            key: Key('counted_check'),
+                            size: 16,
+                            color: AppColors.okText,
+                          ),
+                        ],
+                      ],
                     ),
                     if (!_compact && row.hasBadges) ...[
                       const SizedBox(height: 6),
