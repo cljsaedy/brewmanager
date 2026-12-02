@@ -36,6 +36,10 @@ class _TallyTabState extends State<TallyTab> {
   static const double _tileMaxWidth = 200;
   static const double _tileHeight = 84;
 
+  // below this width the search goes on its own line under the title (small tablet)
+  static const double _wideHeader = 520;
+  static const double _searchWidth = 240;
+
   // the menu items, null while loading
   List<MenuItem>? _items;
 
@@ -43,10 +47,19 @@ class _TallyTabState extends State<TallyTab> {
   // kept here so every tap shows at once, the db saves the same +1 or -1 behind it
   final Map<int, int> _quantities = {};
 
+  // the search box above the grid, it only filters the grid, never today's list
+  final _search = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -109,7 +122,7 @@ class _TallyTabState extends State<TallyTab> {
     );
   }
 
-  // the left side: loading, a message, or the grid
+  // the left side: loading, a message, or the title + search + grid
   Widget _menuSide(BuildContext context) {
     final items = _items;
     if (items == null) return const Center(child: CircularProgressIndicator());
@@ -118,7 +131,93 @@ class _TallyTabState extends State<TallyTab> {
     final active = items.where((item) => !item.isArchived).toList();
     if (active.isEmpty) return _emptyMessage(context);
 
-    return _grid(active);
+    // search by name, ignoring case
+    final query = _search.text.trim().toLowerCase();
+    final shown = query.isEmpty
+        ? active
+        : active
+              .where((item) => item.name.toLowerCase().contains(query))
+              .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _menuHeader(context, active.length),
+        const Divider(),
+        Expanded(
+          child: shown.isEmpty
+              ? Center(
+                  child: Text(
+                    'No menu items match "${_search.text.trim()}".',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                )
+              : _grid(shown),
+        ),
+      ],
+    );
+  }
+
+  // "Menu" with a short how-to under it, and the search box
+  Widget _menuHeader(BuildContext context, int count) {
+    final text = Theme.of(context).textTheme;
+    final countText = count == 1 ? '1 menu item' : '$count menu items';
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Menu', style: text.titleLarge),
+        const SizedBox(height: 2),
+        Text(
+          '$countText  ·  tap one each time it is made',
+          style: text.bodySmall,
+        ),
+      ],
+    );
+
+    // LayoutBuilder = gives the width the header gets
+    // wide: search beside the title, narrow (small tablet): search on its own line under it
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
+      child: LayoutBuilder(
+        builder: (context, size) {
+          if (size.maxWidth >= _wideHeader) {
+            return Row(
+              children: [
+                Expanded(child: title),
+                const SizedBox(width: 16),
+                SizedBox(width: _searchWidth, child: _searchBox()),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [title, const SizedBox(height: 10), _searchBox()],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _searchBox() {
+    return TextField(
+      key: const Key('tally_search'),
+      controller: _search,
+      textInputAction: TextInputAction.search,
+      // redraws the grid on every letter
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: 'Find a menu item',
+        isDense: true,
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_search.clear),
+              ),
+      ),
+    );
   }
 
   // shown when the owner has not added any menu items yet
@@ -166,7 +265,7 @@ class _TallyTabState extends State<TallyTab> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
         for (final group in groups) ...[
-          CategoryTitle(group.first.category),
+          CategoryTitle(group.first.category, count: group.length),
           // shrinkWrap + no scroll = the grid is only as tall as its tiles, the ListView does the scrolling
           GridView(
             shrinkWrap: true,
@@ -189,13 +288,17 @@ class _TallyTabState extends State<TallyTab> {
   Widget _tile(MenuItem item) {
     final qty = _qty(item);
     final price = item.priceHint;
+    final tallied = qty > 0;
 
-    // Material + InkWell = tap ripple, a tile with a quantity gets a cream background
+    // Material + InkWell = tap ripple
+    // a tile with a quantity gets a cream background and a caramel border so it stands out
     return Material(
-      color: qty > 0 ? AppColors.cream : Colors.transparent,
+      color: tallied ? AppColors.cream : AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
-        side: const BorderSide(color: AppColors.divider),
+        side: tallied
+            ? const BorderSide(color: AppColors.caramel, width: 1.5)
+            : const BorderSide(color: AppColors.divider),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -227,18 +330,31 @@ class _TallyTabState extends State<TallyTab> {
                   ],
                 ),
               ),
-              if (qty > 0) ...[
-                const SizedBox(width: 8),
-                Text(
-                  '$qty',
-                  key: Key('tally_count_${item.id}'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(width: 8),
+              // tallied: the number in a round caramel badge
+              // not yet: a faint + so the barista knows a tap adds one
+              if (tallied)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 30),
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
                     color: AppColors.caramel,
+                    borderRadius: BorderRadius.circular(15),
                   ),
-                ),
-              ],
+                  child: Text(
+                    '$qty',
+                    key: Key('tally_count_${item.id}'),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else
+                const Icon(Icons.add, size: 20, color: AppColors.textMuted),
             ],
           ),
         ),
@@ -252,47 +368,127 @@ class _TallyTabState extends State<TallyTab> {
     final tallied = (_items ?? const <MenuItem>[])
         .where((item) => _qty(item) > 0)
         .toList();
+    // only counts, never money: how many were made in all, and how many different menu items
+    final total = tallied.fold<int>(0, (sum, item) => sum + _qty(item));
+    final kinds = tallied.length == 1
+        ? '1 menu item'
+        : '${tallied.length} menu items';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Text("Today's tally", style: text.titleMedium),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("Today's tally", style: text.titleLarge),
+              const SizedBox(height: 2),
+              Text(
+                tallied.isEmpty ? 'Nothing yet' : '$total tallied  ·  $kinds',
+                key: const Key('tally_total'),
+                style: text.bodySmall,
+              ),
+            ],
+          ),
         ),
         const Divider(),
         Expanded(
           child: tallied.isEmpty
-              ? Center(
-                  child: Text('Nothing tallied yet', style: text.bodySmall),
-                )
-              : ListView(
+              ? _emptyList(context)
+              : ListView.separated(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  children: [for (final item in tallied) _listRow(item)],
+                  itemCount: tallied.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(indent: 20, endIndent: 20),
+                  itemBuilder: (_, i) => _listRow(tallied[i]),
                 ),
         ),
       ],
     );
   }
 
-  // one line of today's list, like "Iced Americano (Large) × 2" with - and +
+  // shown on the right before anything is tallied
+  Widget _emptyList(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.receipt_long,
+              size: 36,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 8),
+            Text('Nothing tallied yet', style: text.titleSmall),
+            const SizedBox(height: 4),
+            Text(
+              'Tap a menu item on the left each time one is made.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // one line of today's list: the name, then - 2 + in a cream pill
   Widget _listRow(MenuItem item) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
+      padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
       child: Row(
         children: [
-          Expanded(child: Text('${item.name} × ${_qty(item)}')),
-          IconButton(
-            key: Key('tally_minus_${item.id}'),
-            tooltip: 'Remove one',
-            icon: const Icon(Icons.remove_circle_outline),
-            onPressed: () => _remove(item),
+          Expanded(
+            child: Text(
+              item.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
           ),
-          IconButton(
-            key: Key('tally_plus_${item.id}'),
-            tooltip: 'Add one',
-            icon: const Icon(Icons.add_circle_outline),
-            onPressed: () => _add(item),
+          const SizedBox(width: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.cream,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: Key('tally_minus_${item.id}'),
+                  tooltip: 'Remove one',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.remove, size: 18),
+                  onPressed: () => _remove(item),
+                ),
+                // fixed width so the pill doesnt jump when 9 becomes 10
+                SizedBox(
+                  width: 28,
+                  child: Text(
+                    '${_qty(item)}',
+                    key: Key('tally_list_qty_${item.id}'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: Key('tally_plus_${item.id}'),
+                  tooltip: 'Add one',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.add, size: 18),
+                  onPressed: () => _add(item),
+                ),
+              ],
+            ),
           ),
         ],
       ),

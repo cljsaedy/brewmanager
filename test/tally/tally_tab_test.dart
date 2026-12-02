@@ -82,6 +82,13 @@ void main() {
     await waitForDb(tester);
   }
 
+  // the number in today's list for one menu item, null when the item isnt in the list
+  String? listed(WidgetTester tester, int id) {
+    final qty = find.byKey(Key('tally_list_qty_$id'));
+    if (qty.evaluate().isEmpty) return null;
+    return tester.widget<Text>(qty).data;
+  }
+
   testWidgets('shows a loading circle until the day is known', (tester) async {
     useTabletScreen(tester);
     await tester.pumpWidget(
@@ -124,7 +131,7 @@ void main() {
     await tapKey(tester, 'tally_tile_$id');
     await tapKey(tester, 'tally_tile_$id');
 
-    expect(find.text('Latte × 2'), findsOneWidget);
+    expect(listed(tester, id), '2');
     expect(find.byKey(Key('tally_count_$id')), findsOneWidget);
     final lines = await savedLines(tester);
     expect(lines.single['qty'], 2);
@@ -145,7 +152,7 @@ void main() {
     await waitForDb(tester);
 
     expect(find.text(saveFailedText), findsOneWidget);
-    expect(find.text('Latte × 1'), findsNothing);
+    expect(listed(tester, id), isNull);
     expect(await savedLines(tester), isEmpty);
   });
 
@@ -161,7 +168,7 @@ void main() {
     await tester.tap(find.byKey(Key('tally_tile_$id')));
     await waitForDb(tester);
 
-    expect(find.text('Latte × 3'), findsOneWidget);
+    expect(listed(tester, id), '3');
     expect((await savedLines(tester)).single['qty'], 3);
   });
 
@@ -171,10 +178,10 @@ void main() {
     await tapKey(tester, 'tally_tile_$id');
 
     await tapKey(tester, 'tally_plus_$id');
-    expect(find.text('Latte × 2'), findsOneWidget);
+    expect(listed(tester, id), '2');
 
     await tapKey(tester, 'tally_minus_$id');
-    expect(find.text('Latte × 1'), findsOneWidget);
+    expect(listed(tester, id), '1');
     expect((await savedLines(tester)).single['qty'], 1);
   });
 
@@ -200,7 +207,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await showTab(tester);
 
-    expect(find.text('Latte × 1'), findsOneWidget);
+    expect(listed(tester, id), '1');
   });
 
   testWidgets('an archived item stays in the list but leaves the grid', (
@@ -213,7 +220,7 @@ void main() {
 
     await showTab(tester);
 
-    expect(find.text('Latte × 1'), findsOneWidget);
+    expect(listed(tester, id), '1');
     expect(find.byKey(Key('tally_tile_$id')), findsNothing);
     expect(find.text('Mocha'), findsOneWidget);
   });
@@ -227,6 +234,42 @@ void main() {
     await showTab(tester);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the list counts what was made, search only filters the menu', (
+    tester,
+  ) async {
+    final latte = await addItem(tester, 'Latte', price: 140);
+    final mocha = await addItem(tester, 'Mocha');
+    await addItem(tester, 'Fries', category: 'Food');
+    await showTab(tester);
+
+    // nothing yet
+    expect(
+      find.text('3 menu items  ·  tap one each time it is made'),
+      findsOneWidget,
+    );
+    expect(find.text('Nothing yet'), findsOneWidget);
+    expect(find.text('  ·  2'), findsOneWidget);
+
+    await tapKey(tester, 'tally_tile_$latte');
+    await tapKey(tester, 'tally_tile_$latte');
+    await tapKey(tester, 'tally_tile_$mocha');
+    // only counts, no money: 140 is the price hint and is never added up
+    expect(find.text('3 tallied  ·  2 menu items'), findsOneWidget);
+    expect(find.textContaining('280'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('tally_search')), 'moc');
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('tally_tile_$latte')), findsNothing);
+    expect(find.byKey(Key('tally_tile_$mocha')), findsOneWidget);
+    expect(find.text('FOOD'), findsNothing);
+    // today's list still shows everything
+    expect(listed(tester, latte), '2');
+
+    await tester.enterText(find.byKey(const Key('tally_search')), 'tea');
+    await tester.pumpAndSettle();
+    expect(find.text('No menu items match "tea".'), findsOneWidget);
   });
 
   testWidgets('every save tells the app layout', (tester) async {
@@ -351,7 +394,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapKey(tester, 'tally_tile_$id');
 
-    expect(find.text('Latte × 1'), findsOneWidget);
+    expect(listed(tester, id), '1');
     expect((await savedLines(tester)).single['day_id'], dayId);
   });
 
@@ -364,8 +407,9 @@ void main() {
     // the "restored" db: same menu item, and 3 lattes already tallied on its draft
     final restored = await openTestDatabase(noIsolate: true);
     addTearDown(restored.close);
+    late int latte;
     await tester.runAsync(() async {
-      final latte = await MenuItemStore(
+      latte = await MenuItemStore(
         restored,
       ).add(const MenuItem(name: 'Latte', category: 'Coffee'));
       final day = await CountStore(restored).loadDraft();
@@ -386,7 +430,7 @@ void main() {
     await waitForDb(tester);
     await tester.tap(find.text('Tally'));
     await tester.pumpAndSettle();
-    expect(find.text('Latte × 3'), findsNothing);
+    expect(listed(tester, latte), isNull);
 
     // a screen opens on top and closes again, like the owner section after a restore
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
@@ -403,6 +447,6 @@ void main() {
     await waitForDb(tester);
     await waitForDb(tester);
 
-    expect(find.text('Latte × 3'), findsOneWidget);
+    expect(listed(tester, latte), '3');
   });
 }
