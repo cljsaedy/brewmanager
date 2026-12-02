@@ -55,6 +55,21 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.0+3
+  # makes all the android app icon sizes from 1 png, only runs on the computer, not in the app
+  flutter_launcher_icons: 0.14.4
+
+# settings for flutter_launcher_icons, run: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  # no ios build, the app is android tablet only
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  # adaptive icon (android 8+): the picture on top, the brown behind it, android cuts the shape
+  adaptive_icon_background: "#5B3A29"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  # extra space around the picture so circle shapes dont cut the check mark
+  adaptive_icon_foreground_inset: 16
+  min_sdk_android: 21
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
