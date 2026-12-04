@@ -149,7 +149,7 @@ void main() {
       expect(find.text('Caramel syrup'), findsOneWidget);
       expect(find.text('SYRUPS'), findsOneWidget);
       // the header still counts all the items
-      expect(find.text('0 of 2 counted today'), findsOneWidget);
+      expect(find.text('2 items'), findsOneWidget);
     });
 
     testWidgets('All brings every row back', (tester) async {
@@ -198,7 +198,7 @@ void main() {
       expect(find.text('Fries pack'), findsNothing);
       // the title goes too since no row is left under it
       expect(find.text('FOOD'), findsNothing);
-      expect(find.text('0 of 3 counted today'), findsOneWidget);
+      expect(find.text('3 items'), findsOneWidget);
     });
 
     testWidgets('works together with the restock filter', (tester) async {
@@ -450,7 +450,7 @@ void main() {
 
     expect(find.text('FOOD'), findsOneWidget);
     expect(find.text('SYRUPS'), findsOneWidget);
-    expect(find.text('0 of 3 counted today'), findsOneWidget);
+    expect(find.text('3 items'), findsOneWidget);
   });
 
   testWidgets('the opening count badge only shows on an opening line', (
@@ -468,12 +468,12 @@ void main() {
     expect(openingCountBadge, 'Opening count: please count');
   });
 
-  testWidgets('the header counts touched rows, they get a check, '
-      'the filters say how many rows they show', (tester) async {
+  testWidgets('the filters say how many rows they show, '
+      'theres no counted progress', (tester) async {
     await showTab(
       tester,
       draftOf([
-        // touched and low: counted, restock
+        // touched and low: restock
         CountRow(line: line(end: 0, touched: true), item: friesPack),
         // used today, not touched
         CountRow(line: line(end: 5000), item: syrup, usedToday: true),
@@ -484,10 +484,11 @@ void main() {
       ]),
     );
 
-    expect(find.text('1 of 3 counted today'), findsOneWidget);
-    expect(find.byKey(const Key('count_progress')), findsOneWidget);
-    // only the touched row has the check
-    expect(find.byKey(const Key('counted_check')), findsOneWidget);
+    // just the item count, a touched row gets no bar or check
+    // (an unused item is never touched, so a counted bar would never fill up)
+    expect(find.text('3 items'), findsOneWidget);
+    expect(find.textContaining('counted'), findsNothing);
+    expect(find.byIcon(Icons.check_circle), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const Key('filter_all')),
