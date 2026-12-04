@@ -172,7 +172,8 @@ class _StockItemsTabState extends State<StockItemsTab> {
           value: items.length,
         ),
         StatCard(
-          icon: Icons.water_drop_outlined,
+          // a lidded box = "container" in general, the drop stays only for ml rows
+          icon: Icons.takeout_dining_outlined,
           title: 'Container items',
           value: containers,
         ),
